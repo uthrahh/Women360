@@ -1,168 +1,162 @@
 # Women360
 
-Women360 is a women's health & wellness platform spanning ages 18–100+,
-built to the standard set in [`CLAUDE.md`](./CLAUDE.md) — read that first
-before making a change of any size. This repository is a monorepo: the
-frontend lives at the repository root (below), and the API server lives in
-[`server/`](./server/README.md).
+Women360 is a preventive health and wellness app, built mainly for women and their families. People track their cycle, food, movement, sleep,
+mood, habits, goals, medicines and appointments in a few taps, and the app turns their own records into early, practical prevention
+(check-up reminders, patterns worth discussing with a doctor, habit ideas). Coaches work with clients through the same records, and every
+part of it is built around consent: each person decides who sees what.
 
-## Frontend
+- Website: https://women-360.vercel.app
+- API: https://women360-api.onrender.com (health check at `/health`)
 
-Production-quality frontend for Women360. This phase covers the complete
-Woman/End User experience: authentication, onboarding, the full app shell,
-all core modules, theming, and the **Senior Mode** USP — built against a
-replaceable mock service layer so the real backend can be swapped in
-without a UI rewrite.
+Read [`CLAUDE.md`](./CLAUDE.md) before changing anything: it is the quality bar for this repository and records the reasoning and the traps
+behind every feature. The owner's launch checklists are mapped in [`docs/LAUNCH_STANDARD.md`](./docs/LAUNCH_STANDARD.md).
+
+## What it does
+
+**For a woman (or anyone 13+ tracked through a family profile)**
+- Daily logging: cycle (predictions as a range from her own cycles, never a contraception signal), meals with optional vitamins and
+  minerals, water, fruit and veg, caffeine and alcohol, activity from a catalog with calorie estimates, steps (typed, from Health Connect on
+  Android, or imported from Apple Health / CSV), sleep, mood, medicines with doses, appointments and measurements.
+- Habits with a one-tap tick and forgiving streaks; goals with a finish line; daily targets for every nutrient and weekly or daily minutes
+  for walking, cardio, strength, yoga and physiotherapy.
+- Insights and a PDF health report; Senior Mode, which swaps the navigation for large, plain-language tiles she chooses.
+- Health advisor: small preventive habit ideas from her own logs, each added as a habit or goal in one tap.
+- Game mode (off unless she turns it on): points, levels, daily quests and a run that never takes anything away.
+- Guided programmes: a coach-led plan of daily tasks over a set number of days, when an administrator has published one.
+- Family: profiles she keeps for relatives who don't use the app, and view-only or view-and-update access between accounts, which the
+  owner of the records grants and can stop at any time.
+- Her data: download everything, delete the account, see what her coaches recorded and remove any coach.
+
+**For a coach** (`/coach`)
+- Clients: add a client during a consultation with her consent and record the assessment (details, measurements with BMI and waist-hip
+  ratio, lifestyle, medical, menstrual and dietary history with a 24-hour recall) and consultations with plans and follow-ups. A practice
+  has several coaches, each with specialities, and each sees only the parts of a client's record that match. A one-time link lets the client
+  claim her record and use the app.
+- Programme participants: build, publish and adjust their plans, answer help requests, write reviews.
+- People who chose to share their own logs.
+
+**For an administrator** (`/admin`)
+- Service status, anonymous usage counts, users and roles, coaches and their specialities, programmes and the reviewed task library, Learn
+  content, feedback and the audit log.
+
+Some features are switched off until they are ready (see [Switches](#switches)): check-up schedules, "worth discussing with a doctor"
+patterns, activity plans and Learn wait for a clinician's review; the AI chat and the AI part of the advisor wait for an API key.
 
 ## Stack
 
-React 18 · TypeScript · Vite · Tailwind CSS · React Router · Recharts ·
-Lucide icons · React Hook Form + Zod (wired for future form validation)
+| | |
+| --- | --- |
+| Web app (repository root) | React 18, TypeScript, Vite, Tailwind CSS, React Router, Recharts, Lucide, Motion |
+| API ([`server/`](./server/README.md)) | Node.js, Express, TypeScript, Prisma, PostgreSQL, zod, JWT with rotating refresh tokens, Argon2id |
+| Android | Capacitor shell that loads the website (`android/`) |
+| Hosting | Vercel (web), Render (API), Supabase (PostgreSQL) |
+| Tests | Vitest (web and API), Supertest, Playwright with axe-core |
+
+## Repository layout
+
+```
+src/                      Web app
+  features/<area>/        One folder per screen or product area (dashboard, cycle, nutrition, coach, admin, family, ...)
+  components/ui/          Design-system primitives (Button, Input, NumberField, Modal, Tabs, Toast, states, ...)
+  components/layout/      App shell, sidebar, bottom bar, Senior Mode navigation, staff shell
+  services/               The only code that talks to the API (apiClient.ts handles auth, refresh, retries, idempotency)
+  context/ hooks/ lib/    App-wide state, hooks and pure helpers (most with unit tests beside them)
+  config/navigation.ts    Every menu, and the one rule for which screens show (navVisible)
+server/                   API: src/modules/<domain>/ (routes, service, validation), prisma/ (schema, migrations, seeds), tests/
+e2e/                      Playwright browser tests against the real API and database
+docs/                     Operations, launch standard, craft, incidents, analytics, release notes, spec status
+android/                  Capacitor Android project
+scripts/                  The launch-standard guard (npm run check:compliance)
+```
 
 ## Getting started
 
-This is a monorepo with two independent processes. **Both must be
-running** for sign up, login, or any data call to work: the frontend has
-no mock auth left, it talks to the real API over HTTP, so if the API
-isn't running every request fails at the network layer with a generic
-"Failed to fetch."
+You need Node.js 20 and PostgreSQL (the API's `docker-compose.yml` starts one locally). Both processes must run: the web app has no mock
+data and talks to the real API.
 
 ```bash
-# Terminal 1: API (see server/README.md for first-time setup: .env, Postgres, migrations)
+# 1. API
 cd server
+cp .env.example .env            # fill in the secrets; never commit .env
+docker compose up -d            # local PostgreSQL
 npm install
-npm run dev               # starts the API on http://localhost:4000
+npm run prisma:migrate          # create the schema
+npm run seed:demo               # optional: the three demonstration accounts, with sample data
+npm run dev                     # http://localhost:4000
 
-# Terminal 2: frontend
+# 2. Web app (new terminal, repository root)
+cp .env.example .env.local      # VITE_API_BASE_URL=http://localhost:4000/api/v1
 npm install
-npm run dev               # starts the frontend on http://localhost:5173
+npm run dev                     # http://localhost:5173
 ```
 
-Open the printed frontend URL and register a real account — it creates an
-actual user in Postgres via the API and persists a real JWT session to
-`localStorage`, not a mock.
+Register a new account, or sign in with a demonstration account: `demo.woman@women360.demo`, `demo.coach@women360.demo` or
+`demo.admin@women360.demo` (passwords in `server/prisma/seedDemo.ts`; they are published on purpose, so these accounts are deliberately
+low-power and the demo administrator is read-only). Coach accounts are made by an administrator; administrator accounts only by an operator
+with `npm run create-admin` in `server/`.
 
-## Project structure
+## Switches
 
+Set on the API (`server/.env` locally, Render in production). Everything works without them; each only turns a feature on.
+
+| Setting | What it turns on |
+| --- | --- |
+| `CLINICAL_CONTENT=true` | Check-up schedules, "worth discussing with a doctor" patterns, condition guidance, activity plans, explain-this cards and Learn. Leave off until a clinician has reviewed them. |
+| `CHATBOT_ENABLED=true` and `ANTHROPIC_API_KEY` | "Ask Women360" (the AI chat) and the AI ideas in the health advisor. |
+| `BREVO_API_KEY` (or `SMTP_URL`), `APP_URL` | Email: password reset, address confirmation, alerts to the administrator. Without it no email is sent. |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Reminders while the app is closed (web push). Generate with `npm run push:keys`. |
+| `TWO_FACTOR_ENCRYPTION_KEY` | Two-factor sign-in. |
+| `SEED_DEMO_ACCOUNTS=true` | Lets `npm run seed:demo` run against a hosted database. |
+| `VITE_GA_MEASUREMENT_ID` (web) | Google Analytics on the public pages only, after the visitor accepts. |
+
+The full list, with defaults, is in `server/src/config/env.ts`.
+
+## Testing
+
+```bash
+npm test                          # web unit tests
+npm run lint
+npm run check:compliance          # the launch-standard guard: secrets, licences, required pages, RLS on new tables, ...
+cd server && npm test             # API tests against a separate local test database (women360_test)
+npm run e2e                       # browser tests (starts both servers itself; see playwright.config.ts)
 ```
-src/
-  components/
-    ui/        Design-system primitives (Button, Card, Input, Tabs, Modal, Toast, states...)
-    layout/    App shell, sidebar, bottom nav, top bar, Senior Mode shell
-  features/    One folder per product area (dashboard, cycle, nutrition, ...)
-  context/     App-wide React context (auth, theme, Senior Mode)
-  hooks/       useAuth, useTheme, useSeniorMode
-  services/    Mock service layer — the ONLY thing that will change when the
-               real backend arrives (see src/services/apiClient.ts)
-  mock/        Seed data consumed by the services
-  types/       Shared domain types
-  config/      Navigation configuration (drives both standard and Senior nav)
-  routes/      Route guards
-```
 
-## Design system
+The API suite has about 600 tests across 59 files, including access control between accounts, coaches and family members. The browser
+suite (22 files) covers public pages, the main journeys of every role, switched-off features, server failures, phone and tablet layouts,
+Senior Mode, and an axe-core accessibility audit of every screen in light and dark. CI (`.github/workflows/ci.yml`) runs lint, typecheck,
+tests, build and the browser suite on every push and pull request to `main`; a nightly workflow (`backup.yml`) backs up the database
+and verifies the restore once its secrets are set.
 
-Deep maroon/burgundy on warm off-white (light) and near-black (dark) —
-defined as CSS variables in `src/index.css` and Tailwind tokens in
-`tailwind.config.ts`. Display type is Fraunces; body/UI type is Inter.
+## Deploying and running
 
-## Senior Mode
+Vercel builds the web app; Render deploys the API from `render.yaml`, which builds it, applies the migrations and refreshes the
+demonstration accounts. What only the owner can do (keys,
+email, the uptime monitor, backups, store listings) and how to do it is in [`docs/OPERATIONS.md`](./docs/OPERATIONS.md) and
+[`docs/OWNER_CHECKLIST.md`](./docs/OWNER_CHECKLIST.md). Incidents follow [`docs/INCIDENTS.md`](./docs/INCIDENTS.md).
 
-Toggle it from the top bar or Settings → Accessibility. It doesn't just scale
-up the existing UI — it swaps the entire navigation model for a short list of
-large, plain-language tiles ("My health", "My medicines", "My appointments"…)
-that the person chooses themselves in **Settings → Customize essentials**.
-That selection is persisted to `localStorage` today; the shape
-(`SeniorEssential[]`) is ready to persist server-side once the backend exists.
+## Documentation
 
-## Connecting the real backend later
+| | |
+| --- | --- |
+| [`CLAUDE.md`](./CLAUDE.md) | The engineering and product standard, and how each feature works and why |
+| [`docs/LAUNCH_STANDARD.md`](./docs/LAUNCH_STANDARD.md) | Every launch checklist item and what Women360 does about it |
+| [`docs/CRAFT.md`](./docs/CRAFT.md) | Motion, typography, touch and interaction rules |
+| [`docs/OPERATIONS.md`](./docs/OPERATIONS.md) | Running the live service |
+| [`docs/OWNER_CHECKLIST.md`](./docs/OWNER_CHECKLIST.md) | What still needs the owner |
+| [`docs/INCIDENTS.md`](./docs/INCIDENTS.md) | Service levels, rollback, restore and breach steps |
+| [`docs/ANALYTICS.md`](./docs/ANALYTICS.md) | What is counted and what is never sent |
+| [`docs/RELEASE_NOTES.md`](./docs/RELEASE_NOTES.md) | How to write the in-app release notes |
+| [`docs/SUPER_HEALTH_SPEC_STATUS.md`](./docs/SUPER_HEALTH_SPEC_STATUS.md) | The mentor's specification, mapped to what is built and what is not |
+| [`docs/DMCA.md`](./docs/DMCA.md) | DMCA agent registration |
+| [`server/README.md`](./server/README.md) | The API: layout, setup, tests, security notes |
 
-Every feature calls a function in `src/services/*.ts`, never mock data or
-`fetch` directly. To go live:
+## Known limits
 
-1. Implement `request()` in `src/services/apiClient.ts` against the real REST API.
-2. Replace each service function's body with a `request()` call to the matching endpoint.
-3. Delete `src/mock/seed.ts` once nothing references it.
-
-No component or page needs to change.
-
-## What's included in this phase
-
-- Landing page, full auth flow (login/register/forgot/reset), multi-step onboarding
-- App shell: sidebar (desktop) / bottom nav (mobile) / Senior Mode tile grid, light & dark themes
-- Dashboard, Health hub, Cycle, Nutrition, Activity, Sleep, Wellbeing, Goals,
-  Insights, Reports, Learn, Messages, Settings (incl. Senior Mode essentials
-  customization and an emergency-contact tab)
-- Loading, empty and (where applicable) error states throughout
-- Responsive layouts for mobile, tablet, desktop; visible focus states; reduced-motion support
-
-## Known gaps for the next phase
-
-- Coach and Admin role UIs are stubbed conceptually in the SRS but not built —
-  this phase is scoped to the Woman/End User experience as instructed.
-- Forms use light custom validation; wiring `react-hook-form` + `zod` schemas
-  per-form is the natural next step (both are already dependencies).
-- A minimal Vitest setup now exists (`npm test`, `vitest.config.ts`) covering
-  the pure display/calculation functions in `src/services/mappers.ts` — this
-  is a start, not full coverage; there's still no component/integration
-  testing (React Testing Library, Playwright) for the frontend.
-
-## Backend
-
-Running the live service (email, uptime monitoring, backups, reminders, the Android app, what to do before inviting people): [`docs/OPERATIONS.md`](./docs/OPERATIONS.md).
-
-A real API lives in [`server/`](./server/README.md): Node/Express + TypeScript
-+ Prisma on PostgreSQL, with JWT auth, server-side role-based access control,
-and one module per domain modeled on the SRS's data requirements. See
-`server/README.md` for setup.
-
-**Cutover status: complete.** Every service in `src/services/*.ts` — auth,
-cycle, nutrition, activity, sleep, wellbeing, goals, health, insights,
-reports, learn, messages, notifications — is live against the real API via
-`apiClient.ts`'s real `request()` (Bearer auth, shared refresh-and-retry on
-401) and a shared `src/services/mappers.ts` that translates the backend's
-`UPPER_SNAKE_CASE` enums, a few renamed fields (e.g. `proteinG`/`fibreG` vs
-`protein`/`fibre`), and relative-time/day/weekday display formatting (the
-mock era used phrases like "Today"/"Yesterday"/"2h ago" instead of raw
-timestamps, and no page formats these itself). `src/mock/seed.ts` has been
-deleted. No page or component had to change except two deliberate,
-named exceptions: `CyclePage` gets a real empty state for a brand-new
-user's null cycle data (fabricating a fake cycle day/phase would be
-misleading in a menstrual-health product), and `DashboardPage`'s Goals
-tile now derives its count from real data instead of a hardcoded "3/4".
-
-**CRUD status:** Nutrition, Sleep, Cycle, and Goals all support real
-create/edit/delete with validation, empty states, and confirmation
-dialogs (`src/components/ui/ConfirmDialog.tsx`) — not just a read-only
-view or a form that silently discarded input. Activity, Health
-(medications/appointments), Notifications (mark as read), Reports, and
-Settings (Profile/Emergency Contact via a new `userService.ts`) got the
-same treatment for whichever of their actions the backend already
-supported but the frontend never called.
-
-**Data accuracy:** Sleep quality is a real 1-5 rating (1 Very poor .. 5
-Excellent) via a segmented control, never a 0-100 percentage. Nutrition
-values (calories, protein, carbs, fat, fibre) accept one decimal place,
-validated identically on both ends. The daily nutrition summary sums
-every nutrient — including fibre and calories, which previously weren't
-aggregated at all — directly from that day's logged meals, so it can
-never drift from what's actually recorded; "Fruit & veg" is a real
-quick-logged count instead of the hardcoded 0 it used to be.
-
-**Reports:** Generates a genuine branded PDF (`jspdf` +
-`jspdf-autotable`, see `src/lib/generateHealthReportPdf.ts`) for a
-chosen period (7/30/90 days) — not a JSON download — built from the same
-Nutrition/Sleep/Cycle/Activity/Wellbeing/Goals records the rest of the
-app reads from, with honest "no data logged" messaging for empty
-categories rather than fabricated zeros.
-
-Known remaining gaps in this area (see `CLAUDE.md` §3 for the full list
-and reasoning): `DashboardPage`'s "This week" section reports real,
-already-fetched numbers (days logged, sleep consistency) rather than a
-true week-over-week comparison, since that aggregation doesn't exist in
-the backend yet. Settings' Privacy & sharing toggles, Onboarding's
-step-by-step data capture, and Messages' two-way reply are all still
-non-functional; each needs either a product decision or new backend
-capability that's out of scope for a "make what exists actually work"
-pass, and each is called out explicitly in the UI or in `CLAUDE.md`
-rather than left as a silent fake.
+- Clinical content (check-up schedules, condition patterns, activity plans, the AI briefs) is written from named guidelines but has not
+  been reviewed by a clinician; it stays switched off or marked as a draft until it is.
+- No email is sent until `BREVO_API_KEY` (or `SMTP_URL`) is set on the API, so a forgotten password can't be recovered by email until then.
+- The Android app is built but not yet verified on a device, and there is no iPhone app (Apple Health needs a native iOS app).
+- Messages are read-only; there is no two-way messaging model yet.
+- With view-only family access the logging buttons still show; a change is refused with an explanation.
+- From the mentor's specification, phone sign-in, payments, WhatsApp, Tamil, meal plans and AI summaries are not built
+  (see [`docs/SUPER_HEALTH_SPEC_STATUS.md`](./docs/SUPER_HEALTH_SPEC_STATUS.md)).

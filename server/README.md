@@ -39,19 +39,27 @@ cp .env.example .env        # fill in real secrets — never commit .env
 docker compose up -d        # local Postgres only; not a deployment topology
 npm install
 npm run prisma:migrate      # creates the schema in your local database
-npm run prisma:seed         # optional demo data (admin/coach/woman accounts)
+npm run seed:demo           # optional: the three demonstration accounts with sample data
 npm run dev                 # starts the API on http://localhost:4000
 ```
 
-Demo accounts after seeding (password for all: `Demo-Password-123`):
-`admin@women360.local` (ADMIN), `coach.meera@women360.local` (COACH),
-`sarah.menon@women360.local` (WOMAN).
+`npm run seed:demo` creates `demo.woman@women360.demo`, `demo.coach@women360.demo` and `demo.admin@women360.demo` (passwords in
+`prisma/seedDemo.ts`; they are published, so these accounts are deliberately low-power and the administrator is read-only). It runs on a
+local database, and on a hosted one only with `SEED_DEMO_ACCOUNTS=true`. The older `npm run prisma:seed` (local only) creates
+`admin@women360.local`, `coach.meera@women360.local` and `sarah.menon@women360.local`. Real administrators are made with
+`npm run create-admin`, never through the API.
+
+Optional settings that switch features on (clinical content, the AI chat, email, web push, two-factor) are listed in the root
+[`README.md`](../README.md#switches) and validated in `src/config/env.ts`.
 
 ## Scripts
 
-`npm run dev` · `npm run build` · `npm start` · `npm run lint` ·
-`npm run typecheck` · `npm test` · `npm run prisma:studio` (visual DB
-browser).
+`npm run dev` · `npm run build` · `npm start` · `npm run lint` · `npm run typecheck` · `npm test` · `npm run prisma:migrate` (new
+migration in development) · `npm run prisma:migrate:deploy` · `npm run seed:demo` · `npm run create-admin` · `npm run push:keys` (web-push
+keys) · `npm run mail:check` · `npm run backup` / `npm run backup:verify` · `npm run prisma:studio` (visual database browser).
+
+Every new table needs `ALTER TABLE "<name>" ENABLE ROW LEVEL SECURITY` in its migration (the launch-standard guard and
+`tests/security.rls.test.ts` check it).
 
 ## Running tests
 
@@ -72,37 +80,12 @@ Re-run the `prisma migrate deploy` line whenever a new migration is added.
 
 ## Verification status
 
-This backend was originally authored in a sandbox with no network or shell
-access, so it shipped unverified. It has since been installed, linted,
-typechecked, built, and run for the first time; `npm test` passes
-(44/44 as of the latest pass — sleep/nutrition/goals/reports integration
-tests were added since).
-That pass also found and fixed three real defects that had never surfaced
-before: the whole codebase was configured as a strict ESM project
-(`"type": "module"` + `moduleResolution: "NodeNext"`) while every import
-omitted the file extensions that mode requires, which made `tsc` fail
-outright even though `npm run dev` (via `tsx`, which doesn't enforce that
-rule) looked fine — fixed by moving to CommonJS module resolution plus
-`tsc-alias` so the `@/*` path alias still resolves in the compiled output;
-`recordAudit`'s `metadata` field didn't satisfy Prisma's `Json` input type;
-`signAccessToken` passed a plain `string` where `jsonwebtoken`'s stricter
-`expiresIn` type is expected; and `health.service.ts`'s `assertOwner` was
-declared `async` with an `asserts` return type, which TypeScript
-disallows — and because every call site invoked it without `await`, a
-failed ownership check would have thrown inside an unhandled promise
-rejection instead of surfacing as the intended 403/404.
-
-**Update:** all of the above has since happened. The suite runs against a
-real local Postgres instance (`npm test`; 44/44 passing, including
-integration tests that register real users and hit the live routes via
-supertest, not just schema-level unit tests), and the running API has
-been driven manually through full signup/login/CRUD/report-generation
-flows via a real browser. Three migrations are committed under
-`prisma/migrations/`. (`server/vitest.config.ts` runs test files
-sequentially rather than in parallel worker threads — parallel execution
-was crashing intermittently with an opaque tinypool error on Windows; the
-suite is small enough that this costs a few seconds, not a real
-trade-off.)
+`npm test` runs about 600 tests in 59 files against a real local PostgreSQL test database, nearly all of them integration tests that
+register real users and call the live routes through Supertest: authentication and lockout, two-factor, every tracking module, coach,
+family, programme and client access control (including refusals between accounts), idempotency, retention sweeps, backups and row-level
+security on every table. Test files run one after another (`vitest.config.ts`), which avoids a Windows worker-thread crash and costs a few
+seconds. CI runs the suite against a PostgreSQL service container, and the browser suite (`e2e/` at the repository root) drives the real
+API end to end.
 
 ## Security notes
 
@@ -114,9 +97,13 @@ trade-off.)
 - `requireRole` enforces role-based access on the server for every
   protected route — the frontend hiding navigation by role is UX only, not
   the security boundary.
-- A Wellness Coach only ever sees a Woman's data after she explicitly
-  grants it (`POST /coach/sharing`), and even then only a defined summary
-  — never her medications or health profile (`src/modules/coach/coach.service.ts`).
+- A coach reaches a person's data only through a relationship that grants it: a woman sharing her logs (`POST /coach/sharing`, a defined
+  summary, never medicines or the health profile), an administrator's programme assignment (only while it runs), or being one of a client's
+  coaches (only the sections of her speciality, `src/modules/clients/access.ts`). Every refusal is audited as a `security.*` event.
+- Family access is re-checked on every request (`src/modules/family/acting.ts`): view-only access never writes, and account, export,
+  reproductive and sharing routes are never reachable on someone else's behalf.
+- Sign-in lockout (per account and per address) lives in the database, access tokens end immediately on a password change or "sign out
+  everywhere", and administrators need two-factor in production.
 - Nothing in `src/lib/logger.ts`'s redaction list, or the audit log, ever
   captures a password, token, or health-record value — the audit log
   records that an action happened, never its payload.
@@ -125,8 +112,6 @@ trade-off.)
 
 ## What's deliberately not here yet
 
-Object storage for file uploads/report exports, email delivery (password
-reset currently logs that a reset was requested rather than sending an
-email), and the frontend cutover (`apiClient.ts` still points at mock
-data) are the next pieces — see the root [`README.md`](../README.md#backend)
-for what the cutover still needs.
+File uploads and object storage (nothing is uploaded today), two-way messaging (needs a conversation model), and the items of the mentor's
+specification listed in [`docs/SUPER_HEALTH_SPEC_STATUS.md`](../docs/SUPER_HEALTH_SPEC_STATUS.md) (phone sign-in, payments, WhatsApp).
+Email works once `BREVO_API_KEY` or `SMTP_URL` is set; until then nothing is sent.
