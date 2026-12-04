@@ -309,7 +309,26 @@ async function seedClients(womanId: string, coachId: string) {
     },
   });
   await prisma.clientCoach.upsert({ where: { clientId_coachId: { clientId: womanId, coachId } }, create: { clientId: womanId, coachId, addedById: coachId }, update: {} });
-  void lakshmi;
+
+  // Lakshmi was offered two habits at her last visit (she doesn't use the app yet, so they wait for her).
+  await prisma.coachSuggestion.createMany({
+    data: [
+      { clientId: lakshmi.id, coachId, area: "GENERAL", title: "Breakfast with a protein", daysPerWeek: 7, createdAt: date(6) },
+      { clientId: lakshmi.id, coachId, area: "GENERAL", title: "Fruit or roasted chana at 5 pm", daysPerWeek: 3, createdAt: date(6) },
+    ],
+  });
+
+  // Priya uses the app: a consultation with a follow-up due today, one suggested habit she took up 10 days ago and has ticked on most
+  // days, and one still waiting for her answer. Her coach's Today screen and her Health advisor both show them.
+  await prisma.consultation.create({
+    data: { clientId: womanId, coachId, area: "GENERAL", date: date(10), planGiven: "An evening walk after dinner, and lights out by 11 on work nights.", nextFollowUp: date(0), notes: "Sleep is the lever this month." },
+  });
+  const eveningWalk = await prisma.habit.create({ data: { userId: womanId, title: "A 20-minute walk after dinner", daysPerWeek: 5, target: 20, unit: "min", createdAt: date(10) } });
+  for (const n of [9, 8, 6, 5, 4, 2, 1]) await prisma.habitLog.create({ data: { habitId: eveningWalk.id, date: date(n), amount: 20 } });
+  await prisma.coachSuggestion.create({
+    data: { clientId: womanId, coachId, area: "GENERAL", title: eveningWalk.title, daysPerWeek: 5, target: 20, unit: "min", status: "ACCEPTED", habitId: eveningWalk.id, createdAt: date(10), respondedAt: date(10) },
+  });
+  await prisma.coachSuggestion.create({ data: { clientId: womanId, coachId, area: "GENERAL", title: "Lights out by 11 on work nights", daysPerWeek: 5, createdAt: date(10) } });
 }
 
 main()

@@ -20,7 +20,7 @@ function show(f: IntakeField, v: Answers[string] | undefined): string | null {
  * One assessment section, read as a short list of answers, edited in place with the fields the server defines. Saving sends the
  * whole section; unanswered fields simply stay empty (nothing is filled in for her).
  */
-export function IntakeSectionCard({ title, fields, answers, onSave }: { title: string; fields: IntakeField[]; answers: Answers; onSave: (a: Answers) => Promise<string | null> }) {
+export function IntakeSectionCard({ title, fields, answers, onSave, prefill }: { title: string; fields: IntakeField[]; answers: Answers; onSave: (a: Answers) => Promise<string | null>; prefill?: { values: Answers; note: string } }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Answers>(answers);
   const [error, setError] = useState("");
@@ -85,6 +85,14 @@ export function IntakeSectionCard({ title, fields, answers, onSave }: { title: s
             else setEditing(false);
           }}
         >
+          {prefill && Object.entries(prefill.values).some(([k, v]) => draft[k] !== v) && (
+            <div role="note" className="rounded-xl border border-[var(--w360-border)] p-3 flex flex-col gap-2 text-sm">
+              <p>{prefill.note}</p>
+              <Button type="button" size="sm" variant="secondary" className="self-start" onClick={() => setDraft((d) => ({ ...d, ...prefill.values }))}>
+                Use these
+              </Button>
+            </div>
+          )}
           {fields.filter((f) => visible(f, draft)).map((f) => (
             <Field key={f.id} f={f} value={draft[f.id]} onChange={(v) => set(f.id, v)} />
           ))}

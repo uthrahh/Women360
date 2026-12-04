@@ -42,6 +42,18 @@ const consultation = z.object({
   planGiven: text(4000),
   nextFollowUp: isoDay.nullable().optional(),
   notes: text(4000),
+  // Habits she can add to her own app in one tap.
+  suggestions: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1).max(120),
+        daysPerWeek: z.number().int().min(1).max(7),
+        target: z.number().positive().max(100_000).nullable().optional(),
+        unit: z.string().trim().max(20).nullable().optional(),
+      })
+    )
+    .max(5)
+    .optional(),
 });
 
 /** Coaches: /coach/clients. Every route checks that the coach is one of this client's coaches, and cuts the record to her specialities. */
@@ -51,6 +63,7 @@ coachClientsRouter.use(requireAuth, requireRole("COACH"));
 coachClientsRouter.get("/form", (_req, res) => ok(res, { ...clientsService.form(), specialities: clientsService.specialities() }));
 coachClientsRouter.get("/directory", asyncHandler(async (req, res) => ok(res, await clientsService.directory(req.user!.isDemo))));
 coachClientsRouter.get("/", asyncHandler(async (req, res) => ok(res, await clientsService.list(req.user!.id))));
+coachClientsRouter.get("/today", validate({ query: z.object({ today: isoDay }) }), asyncHandler(async (req, res) => ok(res, await clientsService.today(req.user!.id, (req.query as { today: string }).today))));
 coachClientsRouter.post("/", validate({ body: newClient }), asyncHandler(async (req, res) => created(res, await clientsService.create(req.user!.id, req.user!.isDemo, req.body))));
 coachClientsRouter.get("/:id", validate({ params: id }), asyncHandler(async (req, res) => ok(res, await clientsService.record(req.user!.id, req.params.id))));
 coachClientsRouter.get("/:id/logs", validate({ params: id, query: z.object({ today: isoDay }) }), asyncHandler(async (req, res) => ok(res, await clientsService.logs(req.user!.id, req.params.id, (req.query as { today: string }).today))));
@@ -78,7 +91,7 @@ coachClientsRouter.delete(
   })
 );
 coachClientsRouter.post("/:id/consultations", validate({ params: id, body: consultation }), asyncHandler(async (req, res) => created(res, await clientsService.addConsultation(req.user!.id, req.params.id, req.body))));
-coachClientsRouter.patch("/consultations/:id", validate({ params: id, body: consultation.omit({ area: true }).partial() }), asyncHandler(async (req, res) => ok(res, await clientsService.updateConsultation(req.user!.id, req.params.id, req.body))));
+coachClientsRouter.patch("/consultations/:id", validate({ params: id, body: consultation.omit({ area: true, suggestions: true }).partial() }), asyncHandler(async (req, res) => ok(res, await clientsService.updateConsultation(req.user!.id, req.params.id, req.body))));
 coachClientsRouter.delete("/consultations/:id", validate({ params: id }), asyncHandler(async (req, res) => ok(res, await clientsService.updateConsultation(req.user!.id, req.params.id, null))));
 coachClientsRouter.post("/:id/coaches", validate({ params: id, body: z.object({ coachId: z.string().min(1).max(60) }) }), asyncHandler(async (req, res) => ok(res, await clientsService.addCoach(req.user!.id, req.params.id, req.body.coachId))));
 coachClientsRouter.post("/:id/leave", validate({ params: id }), asyncHandler(async (req, res) => ok(res, await clientsService.leave(req.user!.id, req.params.id))));
@@ -101,6 +114,9 @@ inviteRouter.post(
 export const myCoachingRouter = Router();
 myCoachingRouter.use(requireAuth, requireRole("WOMAN"));
 myCoachingRouter.get("/", asyncHandler(async (req, res) => ok(res, await myCoachingService.overview(req.user!.id))));
+myCoachingRouter.get("/suggestions", asyncHandler(async (req, res) => ok(res, await myCoachingService.suggestions(req.user!.id))));
+myCoachingRouter.post("/suggestions/:id/accept", validate({ params: id }), asyncHandler(async (req, res) => ok(res, await myCoachingService.accept(req.user!.id, req.params.id))));
+myCoachingRouter.post("/suggestions/:id/decline", validate({ params: id }), asyncHandler(async (req, res) => ok(res, await myCoachingService.decline(req.user!.id, req.params.id))));
 myCoachingRouter.delete("/coaches/:id", validate({ params: id }), asyncHandler(async (req, res) => ok(res, await myCoachingService.removeCoach(req.user!.id, req.params.id))));
 
 /** Administrators: mounted at /admin/coaches, behind the admin guards. */

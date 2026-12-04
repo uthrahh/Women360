@@ -2,6 +2,7 @@ import { Tabs } from "@/components/ui/Tabs";
 import { ProgrammeCaseload } from "./ProgrammeCaseload";
 import { SharedWithYou } from "./SharedWithYou";
 import { ClientsTab } from "./clients/ClientsTab";
+import { CoachToday } from "./clients/CoachToday";
 
 /**
  * The coach's working page. Three relationships, kept apart: clients the coach looks after (their record, cut to her specialities),
@@ -14,6 +15,7 @@ export default function CoachPage() {
       <Tabs
         urlParam="tab"
         tabs={[
+          { id: "today", label: "Today", content: <CoachToday /> },
           { id: "clients", label: "Clients", content: <ClientsTab /> },
           { id: "programme", label: "Programme", content: <ProgrammeCaseload /> },
           { id: "shared", label: "Shared with you", content: <SharedWithYou /> },

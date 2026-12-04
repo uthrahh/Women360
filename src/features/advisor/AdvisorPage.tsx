@@ -5,6 +5,7 @@ import { localDateISO } from "@/services/mappers";
 import { habitService } from "@/services/habitService";
 import { goalService } from "@/services/goalService";
 import { chatService } from "@/services/chatService";
+import { myCoachingService } from "@/services/clientService";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { ErrorState, LoadingState } from "@/components/ui/states";
@@ -39,12 +40,17 @@ export default function AdvisorPage() {
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState(false);
   const [added, setAdded] = useState<Set<string>>(new Set());
+  type FromCoach = Awaited<ReturnType<typeof myCoachingService.suggestions>>[number];
+  const [fromCoach, setFromCoach] = useState<FromCoach[]>([]);
+  const [coachDone, setCoachDone] = useState<Record<string, "added" | "declined">>({});
   const toast = useToast();
   const { auth } = useApp();
 
   const load = useCallback(() => {
     setFailed(false);
     request<Advice>(`/advisor?today=${localDateISO()}`).then(setData).catch(() => setFailed(true));
+    // Habits her coach suggested. Optional to the page: if they can't load, the rest still works.
+    myCoachingService.suggestions().then(setFromCoach).catch(() => setFromCoach([]));
   }, []);
   useEffect(load, [load]);
 
@@ -129,6 +135,65 @@ export default function AdvisorPage() {
           health worry, speak to a doctor.
         </p>
       </header>
+
+      {fromCoach.length > 0 && (
+        <section aria-labelledby="adv-coach" className="flex flex-col gap-3">
+          <h2 id="adv-coach" className="font-display text-xl font-semibold">From your coach</h2>
+          <ul className="flex flex-col divide-y divide-[var(--w360-border)] border-y border-[var(--w360-border)]">
+            {fromCoach.map((s) => (
+              <li key={s.id} className="py-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+                <div className="min-w-0">
+                  <p className="font-medium">{s.title}</p>
+                  <p className="text-xs text-[var(--w360-text-muted)]">
+                    A habit, {s.daysPerWeek === 7 ? "every day" : `${s.daysPerWeek} days a week`}
+                    {s.target ? `, ${s.target} ${s.unit ?? ""}` : ""}
+                    {s.coach ? ` · suggested by ${s.coach}` : ""}
+                  </p>
+                </div>
+                <div className="flex gap-1.5 shrink-0">
+                  {coachDone[s.id] === "added" ? (
+                    <Link to="/app/habits" className="text-sm font-medium text-maroon-700 dark:text-maroon-300 px-2 py-1.5">Added. Open habits</Link>
+                  ) : coachDone[s.id] === "declined" ? (
+                    <span className="text-sm text-[var(--w360-text-muted)] px-2 py-1.5">Not added</span>
+                  ) : (
+                    <>
+                      <Button
+                        size="sm"
+                        onClick={async () => {
+                          try {
+                            await myCoachingService.accept(s.id);
+                            setCoachDone((d) => ({ ...d, [s.id]: "added" }));
+                            toast.show(`Added to your habits: ${s.title}`);
+                          } catch (err) {
+                            toast.show(err instanceof Error ? err.message : "Couldn't add it.", { tone: "error" });
+                          }
+                        }}
+                      >
+                        Add to my habits<span className="sr-only">: {s.title}</span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={async () => {
+                          try {
+                            await myCoachingService.decline(s.id);
+                            setCoachDone((d) => ({ ...d, [s.id]: "declined" }));
+                          } catch (err) {
+                            toast.show(err instanceof Error ? err.message : "Couldn't save that.", { tone: "error" });
+                          }
+                        }}
+                      >
+                        Not now<span className="sr-only">: {s.title}</span>
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-[var(--w360-text-muted)]">Your coach sees whether you added each habit and, once you have, how often you tick it. Nothing else about your habits.</p>
+        </section>
+      )}
 
       <section aria-labelledby="adv-logs" className="flex flex-col gap-3">
         <h2 id="adv-logs" className="font-display text-xl font-semibold">From your own logs</h2>

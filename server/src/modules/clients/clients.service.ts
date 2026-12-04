@@ -12,6 +12,8 @@ import { issueSession } from "@/modules/auth/session";
 import { publicUser } from "@/lib/publicUser";
 import { SPECIALITIES, canSee, canSeeConsultation, effective, visibleLogs, visibleSections, type Section, type Speciality } from "./access";
 import { INTAKE, INTAKE_VERSION, bmi, checkSection, waistHip, type IntakeSection } from "./intake";
+import { adherence, followUpOf, lifestyleFromLogs } from "./followUp";
+import { coachProgrammeService } from "@/modules/programmes/programmes.service";
 
 const MIN_AGE = 13;
 const ADULT = 18;
@@ -172,6 +174,10 @@ export const clientsService = {
         consultationsAbout: { orderBy: { date: "desc" }, include: { coach: { select: { id: true, name: true } } } },
         clientCoaches: { include: { coach: { select: { id: true, name: true, coachSpecialities: true } } }, orderBy: { createdAt: "asc" } },
         accountInvites: { where: { usedAt: null, expiresAt: { gt: new Date() } }, select: { expiresAt: true }, take: 1 },
+        suggestionsReceived: {
+          orderBy: { createdAt: "desc" },
+          include: { coach: { select: { id: true, name: true } }, habit: { select: { archivedAt: true, createdAt: true, logs: { where: { date: { gte: new Date(Date.now() - 15 * 86_400_000) } }, select: { date: true, amount: true } } } } },
+        },
       },
     });
     await recordAudit({ actorId: coachId, actorRole: "COACH", action: "client.viewed", targetType: "User", targetId: clientId, metadata: { sections } });
@@ -204,6 +210,17 @@ export const clientsService = {
           nextFollowUp: iso(x.nextFollowUp), notes: x.notes, coach: x.coach ? { name: x.coach.name } : null, mine: x.coach?.id === coachId,
         })),
       coaches: c.clientCoaches.map((l) => ({ id: l.coach.id, name: l.coach.name, specialities: effective(l.coach.coachSpecialities as Speciality[]) })),
+      // Habits her coaches suggested in this coach's specialities, whether she took each up and, if she did, how often she did it.
+      suggestions: c.suggestionsReceived
+        .filter((x) => canSeeConsultation(x.area as Speciality, specs))
+        .map((x) => ({
+          id: x.id, title: x.title, daysPerWeek: x.daysPerWeek, target: x.target, unit: x.unit, area: x.area, status: x.status,
+          suggestedOn: iso(x.createdAt), coach: x.coach?.name ?? null, mine: x.coach?.id === coachId,
+          stillHasHabit: x.habit ? x.habit.archivedAt === null : null,
+          progress: x.habit
+            ? adherence(x.habit.logs.map((l) => ({ date: iso(l.date)!, amount: l.amount })), { target: x.target, daysPerWeek: x.daysPerWeek, addedOn: iso(x.habit.createdAt)! }, todayUtc())
+            : null,
+        })),
       app: {
         usesApp: !c.addedByCoach || c.claimedAt !== null,
         inviteActiveUntil: c.accountInvites[0]?.expiresAt ?? null,
@@ -248,7 +265,85 @@ export const clientsService = {
     for (const s of sleep) Object.assign(row(s.date), { sleepHours: s.durationHours, sleepQuality: s.quality });
     for (const c of cycle) Object.assign(row(c.date), { period: c.isPeriod, flow: c.flow, symptoms: c.symptoms.length });
     await recordAudit({ actorId: coachId, actorRole: "COACH", action: "client.logs_viewed", targetType: "User", targetId: clientId, metadata: { kinds } });
-    return { kinds, days: [...days.values()].sort((a, b) => String(b.date).localeCompare(String(a.date))) };
+    const list = [...days.values()].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    // What the lifestyle section could be filled in from, so the coach confirms instead of asking again. Only from kinds she may see.
+    const prefill = lifestyleFromLogs(list as { sleepHours?: number; waterMl?: number; activeMinutes?: number }[]);
+    return {
+      kinds,
+      days: list,
+      prefill: {
+        sleepHours: has("sleep") ? prefill.sleepHours : null,
+        waterLitres: has("food") ? prefill.waterLitres : null,
+        activeDaysPerWeek: has("movement") ? prefill.activeDaysPerWeek : null,
+        basis: prefill.basis,
+      },
+    };
+  },
+
+  /**
+   * The coach's morning: who is due or overdue for a follow-up (from the latest consultation she can see), who has gone quiet in the
+   * areas she covers, which suggested habits clients took up this week, and programme help requests waiting for her.
+   */
+  async today(coachId: string, today: string) {
+    const specs = await coachSpecs(coachId);
+    const kinds = visibleLogs(specs);
+    const links = await prisma.clientCoach.findMany({
+      where: { coachId },
+      include: {
+        client: {
+          select: {
+            id: true, name: true, addedByCoach: true, claimedAt: true, createdAt: true,
+            consultationsAbout: { select: { area: true, date: true, nextFollowUp: true } },
+          },
+        },
+      },
+    });
+    const followUps: { id: string; name: string; state: "overdue" | "today" | "soon"; date: string; daysLate: number }[] = [];
+    for (const { client: c } of links) {
+      const f = followUpOf(c.consultationsAbout.filter((x) => canSeeConsultation(x.area as Speciality, specs)).map((x) => ({ date: iso(x.date)!, nextFollowUp: iso(x.nextFollowUp) })), today);
+      if (f) followUps.push({ id: c.id, name: c.name, ...f });
+    }
+    followUps.sort((a, b) => a.date.localeCompare(b.date));
+
+    // Quiet: uses the app, has had it a week, and logged nothing in the coach's areas for 7 days.
+    const appUsers = links.map((l) => l.client).filter((c) => !c.addedByCoach || c.claimedAt !== null);
+    const ids = appUsers.map((c) => c.id);
+    const last = new Map<string, string>();
+    const note = (rows: { userId: string; date: Date }[]) => {
+      for (const r of rows) {
+        const d = iso(r.date)!;
+        if (!last.has(r.userId) || d > last.get(r.userId)!) last.set(r.userId, d);
+      }
+    };
+    if (ids.length) {
+      // The latest row per client in each kind of log this coach covers.
+      const latest = { where: { userId: { in: ids } }, select: { userId: true, date: true }, orderBy: { date: "desc" as const }, distinct: ["userId" as const] };
+      const q: Promise<{ userId: string; date: Date }[]>[] = [];
+      if (kinds.includes("food")) q.push(prisma.mealEntry.findMany(latest), prisma.hydrationLog.findMany(latest));
+      if (kinds.includes("movement")) q.push(prisma.activityEntry.findMany(latest), prisma.stepsLog.findMany(latest));
+      if (kinds.includes("mind")) q.push(prisma.wellbeingEntry.findMany(latest));
+      if (kinds.includes("sleep")) q.push(prisma.sleepEntry.findMany(latest));
+      if (kinds.includes("cycle")) q.push(prisma.cycleEntry.findMany(latest));
+      for (const rows of await Promise.all(q)) note(rows);
+    }
+    const weekAgo = new Date(asDate(today).getTime() - 6 * 86_400_000).toISOString().slice(0, 10);
+    const quiet = appUsers
+      .filter((c) => (last.get(c.id) ?? "") < weekAgo && iso(c.claimedAt ?? c.createdAt)! < weekAgo)
+      .map((c) => ({ id: c.id, name: c.name, lastLogged: last.get(c.id) ?? null }));
+
+    const taken = await prisma.coachSuggestion.findMany({
+      where: { clientId: { in: links.map((l) => l.clientId) }, status: "ACCEPTED", respondedAt: { gte: new Date(asDate(today).getTime() - 6 * 86_400_000) } },
+      include: { client: { select: { id: true, name: true } } },
+      orderBy: { respondedAt: "desc" },
+    });
+    const programme = await coachProgrammeService.caseload(coachId, today);
+    return {
+      followUps,
+      quiet,
+      tookUp: taken.filter((t) => canSeeConsultation(t.area as Speciality, specs)).map((t) => ({ clientId: t.client.id, name: t.client.name, title: t.title, on: iso(t.respondedAt) })),
+      programmeHelp: programme.reduce((n, e) => n + e.helpOpen, 0),
+      clients: links.length,
+    };
   },
 
   async updateBasic(coachId: string, clientId: string, input: Partial<Omit<NewClient, "consent" | "email">> & { email?: string | null }) {
@@ -313,7 +408,7 @@ export const clientsService = {
     if (res.count === 0) throw new NotFoundError();
   },
 
-  async addConsultation(coachId: string, clientId: string, input: { area: Speciality; date: string; targetWeightKg?: number | null; targetDate?: string | null; planGiven?: string | null; nextFollowUp?: string | null; notes?: string | null }) {
+  async addConsultation(coachId: string, clientId: string, input: { area: Speciality; date: string; targetWeightKg?: number | null; targetDate?: string | null; planGiven?: string | null; nextFollowUp?: string | null; notes?: string | null; suggestions?: { title: string; daysPerWeek: number; target?: number | null; unit?: string | null }[] }) {
     await assertCoachOf(coachId, clientId);
     const specs = await coachSpecs(coachId);
     if (!specs.includes(input.area) && !specs.includes("GENERAL")) throw new ForbiddenError("Write a consultation in one of your own specialities.");
@@ -324,7 +419,21 @@ export const clientsService = {
         nextFollowUp: input.nextFollowUp ? asDate(input.nextFollowUp) : null, notes: input.notes ?? null,
       },
     });
-    await recordAudit({ actorId: coachId, actorRole: "COACH", action: "client.consultation_added", targetType: "User", targetId: clientId, metadata: { area: input.area } });
+    const suggestions = input.suggestions ?? [];
+    if (suggestions.length) {
+      await prisma.coachSuggestion.createMany({
+        data: suggestions.map((h) => ({
+          clientId, coachId, consultationId: row.id, area: input.area as CoachSpeciality, title: h.title, daysPerWeek: h.daysPerWeek, target: h.target ?? null, unit: h.target ? h.unit ?? null : null,
+        })),
+      });
+      const client = await prisma.user.findUniqueOrThrow({ where: { id: clientId }, select: { addedByCoach: true, claimedAt: true } });
+      if (!client.addedByCoach || client.claimedAt) {
+        await prisma.notification.create({
+          data: { userId: clientId, title: "Habits from your coach", detail: `Your coach suggested ${suggestions.length === 1 ? "a habit" : `${suggestions.length} habits`}. Open Health advisor to add them in one tap.` },
+        });
+      }
+    }
+    await recordAudit({ actorId: coachId, actorRole: "COACH", action: "client.consultation_added", targetType: "User", targetId: clientId, metadata: { area: input.area, suggestions: suggestions.length } });
     return { id: row.id };
   },
 
@@ -453,6 +562,31 @@ export const myCoachingService = {
       measurements: measurementsView(c.clientMeasurements),
       plans: c.consultationsAbout.map((x) => ({ id: x.id, area: x.area, date: iso(x.date), coach: x.coach?.name ?? null, planGiven: x.planGiven, targetWeightKg: x.targetWeightKg, targetDate: iso(x.targetDate), nextFollowUp: iso(x.nextFollowUp) })),
     };
+  },
+
+  /** Habits her coaches suggested that she hasn't answered yet. */
+  async suggestions(userId: string) {
+    const rows = await prisma.coachSuggestion.findMany({ where: { clientId: userId, status: "OFFERED" }, include: { coach: { select: { name: true } } }, orderBy: { createdAt: "desc" } });
+    return rows.map((r) => ({ id: r.id, title: r.title, daysPerWeek: r.daysPerWeek, target: r.target, unit: r.unit, area: r.area, coach: r.coach?.name ?? null, suggestedOn: iso(r.createdAt) }));
+  },
+
+  /** She takes a suggestion up: it becomes an ordinary habit of hers (she can change or delete it), and her coach is told. */
+  async accept(userId: string, id: string) {
+    const s = await prisma.coachSuggestion.findFirst({ where: { id, clientId: userId, status: "OFFERED" } });
+    if (!s) throw new NotFoundError("That suggestion isn't waiting any more.");
+    const habit = await prisma.habit.create({ data: { userId, title: s.title, daysPerWeek: s.daysPerWeek, target: s.target, unit: s.unit } });
+    await prisma.coachSuggestion.update({ where: { id }, data: { status: "ACCEPTED", habitId: habit.id, respondedAt: new Date() } });
+    if (s.coachId) {
+      const me = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true } });
+      await prisma.notification.create({ data: { userId: s.coachId, title: "A client took up your habit", detail: `${me.name} added "${s.title}" to her habits.` } });
+    }
+    return { habitId: habit.id };
+  },
+
+  async decline(userId: string, id: string) {
+    const res = await prisma.coachSuggestion.updateMany({ where: { id, clientId: userId, status: "OFFERED" }, data: { status: "DECLINED", respondedAt: new Date() } });
+    if (res.count === 0) throw new NotFoundError("That suggestion isn't waiting any more.");
+    return { ok: true };
   },
 
   async removeCoach(userId: string, coachId: string) {

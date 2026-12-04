@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Copy } from "lucide-react";
 import { clientService } from "@/services/clientService";
-import type { ClientRecord, IntakeForm, IntakeSection, Speciality } from "@/types/clients";
+import type { Answers, ClientRecord, HabitSuggestion, IntakeForm, IntakeSection, LogPrefill, Speciality } from "@/types/clients";
 import { GENDERS, MARITAL, SPECIALITY_LABEL, shortDate } from "@/types/clients";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -17,6 +17,9 @@ import { useToast } from "@/components/ui/Toast";
 import { localDateISO } from "@/services/mappers";
 import { IntakeSectionCard } from "./IntakeSectionCard";
 import { ClientLogs } from "./ClientLogs";
+import { ProgressCharts } from "./ProgressCharts";
+import { SuggestedHabits } from "./SuggestedHabits";
+import { useApp } from "@/context/AppContext";
 
 const errText = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 const num = (v: string) => (v === "" ? null : Number(v));
@@ -28,7 +31,10 @@ export function ClientRecordView({ clientId, onChanged, onRemoved }: { clientId:
   const [failed, setFailed] = useState(false);
   const [dialog, setDialog] = useState<"basic" | "measure" | "consult" | "coach" | "remove" | "leave" | null>(null);
   const [link, setLink] = useState<string | null>(null);
+  const [logs, setLogs] = useState<{ kinds: string[]; days: ({ date: string } & Record<string, string | number | boolean | null | undefined>)[]; prefill: LogPrefill } | null>(null);
+  const [logsFailed, setLogsFailed] = useState(false);
   const toast = useToast();
+  const { auth } = useApp();
 
   const load = useCallback(() => {
     setFailed(false);
@@ -40,6 +46,12 @@ export function ClientRecordView({ clientId, onChanged, onRemoved }: { clientId:
       .catch(() => setFailed(true));
   }, [clientId]);
   useEffect(load, [load]);
+  // Her own logs in this coach's areas: shown below, and used to pre-fill the lifestyle section.
+  const usesApp = r?.app.usesApp ?? false;
+  useEffect(() => {
+    if (!usesApp) return;
+    clientService.logs(clientId).then(setLogs).catch(() => setLogsFailed(true));
+  }, [clientId, usesApp]);
 
   if (failed) return <ErrorState title="Couldn't load this record" onRetry={load} />;
   if (!r || !form) return <LoadingState variant="rows" />;
@@ -133,6 +145,8 @@ export function ClientRecordView({ clientId, onChanged, onRemoved }: { clientId:
           {r.measurements.length === 0 ? (
             <p className="text-sm text-[var(--w360-text-muted)]">Not recorded yet.</p>
           ) : (
+            <>
+            <ProgressCharts measurements={r.measurements} />
             <div className="relative overflow-x-auto">
               <table className="text-sm w-full tabular-nums">
                 <caption className="sr-only">Measurements by date, newest first</caption>
@@ -173,6 +187,7 @@ export function ClientRecordView({ clientId, onChanged, onRemoved }: { clientId:
               </table>
               <p className="text-xs text-[var(--w360-text-muted)] mt-1">Centimetres and kilograms. BMI and waist-hip ratio are worked out from the numbers above.</p>
             </div>
+            </>
           )}
         </section>
       )}
@@ -183,6 +198,7 @@ export function ClientRecordView({ clientId, onChanged, onRemoved }: { clientId:
           title={form.sections[s].title}
           fields={form.sections[s].fields}
           answers={r.intake[s] ?? {}}
+          prefill={s === "lifestyle" ? lifestylePrefill(logs?.prefill) : undefined}
           onSave={async (answers) => {
             try {
               await clientService.saveSection(r.id, s, answers);
@@ -196,12 +212,32 @@ export function ClientRecordView({ clientId, onChanged, onRemoved }: { clientId:
         />
       ))}
 
-      {r.app.usesApp && <ClientLogs clientId={r.id} />}
+      <SuggestedHabits items={r.suggestions} usesApp={r.app.usesApp} />
+
+      {r.app.usesApp && <ClientLogs data={logs} failed={logsFailed} />}
 
       <section aria-labelledby="cr-consult" className="flex flex-col gap-3 border-t border-[var(--w360-border)] pt-5">
         <div className="flex items-center justify-between gap-2">
           <h3 id="cr-consult" className="font-display text-lg font-semibold">Consultations and follow-ups</h3>
-          <Button size="sm" onClick={() => setDialog("consult")}>Record a consultation</Button>
+          <div className="flex flex-wrap gap-2">
+            {r.consultations.length > 0 && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={async () => {
+                  try {
+                    const { generateClientPlanPdf } = await import("@/lib/generateClientPlanPdf");
+                    generateClientPlanPdf(r, auth.user?.name ?? "Your coach", localDateISO()).save(`plan-${b.name.toLowerCase().replace(/\s+/g, "-")}-${localDateISO()}.pdf`);
+                  } catch {
+                    toast.show("Couldn't make the PDF. Please try again.", { tone: "error" });
+                  }
+                }}
+              >
+                Printable plan
+              </Button>
+            )}
+            <Button size="sm" onClick={() => setDialog("consult")}>Record a consultation</Button>
+          </div>
         </div>
         {r.consultations.length === 0 ? (
           <p className="text-sm text-[var(--w360-text-muted)]">None yet in your specialities.</p>
@@ -384,10 +420,12 @@ function ConsultDialog({ open, clientId, mine, onClose, onSaved }: { open: boole
   const areas = mine.includes("GENERAL") ? (Object.keys(SPECIALITY_LABEL) as Speciality[]) : mine;
   const blank = { area: areas[0], date: localDateISO(), target: "", targetDate: "", plan: "", next: "", notes: "" };
   const [f, setF] = useState(blank);
+  const [habits, setHabits] = useState<{ title: string; days: string; amount: string; unit: string }[]>([]);
   const [error, setError] = useState("");
   useEffect(() => {
     if (open) {
       setF(blank);
+      setHabits([]);
       setError("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -401,6 +439,9 @@ function ConsultDialog({ open, clientId, mine, onClose, onSaved }: { open: boole
           try {
             await clientService.addConsultation(clientId, {
               area: f.area, date: f.date, targetWeightKg: num(f.target), targetDate: f.targetDate || null, planGiven: f.plan.trim() || null, nextFollowUp: f.next || null, notes: f.notes.trim() || null,
+              suggestions: habits
+                .filter((h) => h.title.trim())
+                .map((h): HabitSuggestion => ({ title: h.title.trim(), daysPerWeek: Number(h.days), target: h.amount ? Number(h.amount) : null, unit: h.amount ? h.unit.trim() || null : null })),
             });
             onSaved();
             onClose();
@@ -424,6 +465,29 @@ function ConsultDialog({ open, clientId, mine, onClose, onSaved }: { open: boole
           <Input label="Target date (optional)" type="date" value={f.targetDate} onChange={(e) => setF({ ...f, targetDate: e.target.value })} />
         </div>
         <Input label="Next follow-up (optional)" type="date" value={f.next} min={localDateISO()} onChange={(e) => setF({ ...f, next: e.target.value })} />
+        <fieldset className="flex flex-col gap-3 min-w-0">
+          <legend className="text-sm font-medium mb-1">Habits for her app <span className="font-normal text-[var(--w360-text-muted)]">(optional)</span></legend>
+          <p className="text-xs text-[var(--w360-text-muted)] -mt-1">She adds each to her habits in one tap, and you'll see how often she does it.</p>
+          {habits.map((h, i) => (
+            <div key={i} className="flex flex-col gap-2 rounded-xl border border-[var(--w360-border)] p-3">
+              <Input label="Habit" placeholder="A 20-minute walk after dinner" value={h.title} maxLength={120} onChange={(e) => setHabits(habits.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={`habit-days-${i}`} className="text-sm font-medium">How often</label>
+                <select id={`habit-days-${i}`} value={h.days} onChange={(e) => setHabits(habits.map((x, j) => (j === i ? { ...x, days: e.target.value } : x)))} className="px-3.5 py-2.5 rounded border border-[var(--w360-border)] bg-[var(--w360-bg-raised)] text-sm">
+                  {[7, 6, 5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n === 7 ? "Every day" : `${n} days a week`}</option>)}
+                </select>
+              </div>
+              <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2 items-end">
+                <NumberField label="Amount" optional max={100000} value={h.amount} onChange={(v) => setHabits(habits.map((x, j) => (j === i ? { ...x, amount: v } : x)))} />
+                <Input label="Unit" placeholder="minutes" value={h.unit} maxLength={20} onChange={(e) => setHabits(habits.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))} />
+              </div>
+              <Button type="button" size="sm" variant="ghost" className="self-start" onClick={() => setHabits(habits.filter((_, j) => j !== i))}>Remove<span className="sr-only"> habit {i + 1}</span></Button>
+            </div>
+          ))}
+          {habits.length < 5 && (
+            <Button type="button" size="sm" variant="secondary" className="self-start" onClick={() => setHabits([...habits, { title: "", days: "7", amount: "", unit: "" }])}>Suggest a habit</Button>
+          )}
+        </fieldset>
         <TextArea label="Notes" optional value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} maxLength={4000} note="For her coaches in this speciality. In her data download, but not shown in her app." />
         {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
         <Button type="submit">Save</Button>
@@ -478,4 +542,22 @@ function AddCoachDialog({ open, clientId, current, onClose, onSaved }: { open: b
       </form>
     </Modal>
   );
+}
+
+/** The lifestyle fields her own logs can fill in (sleep, water), with the basis written out so the coach confirms rather than assumes. */
+function lifestylePrefill(p: LogPrefill | undefined): { values: Answers; note: string } | undefined {
+  if (!p) return undefined;
+  const values: Answers = {};
+  const parts: string[] = [];
+  if (p.sleepHours !== null) {
+    values.sleepHours = p.sleepHours;
+    parts.push(`sleep ${p.sleepHours} hours (${p.basis.sleepNights} nights)`);
+  }
+  if (p.waterLitres !== null) {
+    values.waterLitres = p.waterLitres;
+    parts.push(`water ${p.waterLitres} litres a day (${p.basis.waterDays} days)`);
+  }
+  if (parts.length === 0) return undefined;
+  const active = p.activeDaysPerWeek !== null ? ` She logged movement on ${p.basis.activeDays} of the last 14 days.` : "";
+  return { values, note: `From her last 14 days of logs: ${parts.join(", ")}.${active}` };
 }

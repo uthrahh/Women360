@@ -172,6 +172,8 @@ model User {
   clientCoaches        ClientCoach[]       @relation("ClientCoachClient")
   coachClients         ClientCoach[]       @relation("ClientCoachCoach")
   accountInvites       AccountInvite[]
+  suggestionsReceived  CoachSuggestion[]   @relation("SuggestionClient")
+  suggestionsMade      CoachSuggestion[]   @relation("SuggestionCoach")
 
   auditLogs AuditLog[]
 
@@ -706,21 +708,23 @@ model Goal {
 // vitamin, stretch. A habit with a target records an amount each day and counts
 // as done when the amount reaches it; one without is simply ticked off.
 model Habit {
-  id           String     @id @default(cuid())
-  userId       String
-  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title        String
-  target       Float?
-  unit         String?
-  daysPerWeek  Int        @default(7)
-  reminder     String?
+  id             String           @id @default(cuid())
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title          String
+  target         Float?
+  unit           String?
+  daysPerWeek    Int              @default(7)
+  reminder       String?
   // Set when the habit is a physical activity (a catalog code, or "any"), so the
   // Activity page can list it as today's to-do.
-  activityCode String?
-  archivedAt   DateTime?
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
-  logs         HabitLog[]
+  activityCode   String?
+  archivedAt     DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  logs           HabitLog[]
+  // Set when she added it from her coach's suggestion, so the coach can see how it is going.
+  fromSuggestion CoachSuggestion?
 
   @@index([userId])
 }
@@ -1438,20 +1442,21 @@ model ClientMeasurement {
 
 // One consultation or follow-up, written by one coach in one of their specialities. Seen by her coaches who share that speciality.
 model Consultation {
-  id             String          @id @default(cuid())
+  id             String            @id @default(cuid())
   clientId       String
-  client         User            @relation("ConsultationClient", fields: [clientId], references: [id], onDelete: Cascade)
+  client         User              @relation("ConsultationClient", fields: [clientId], references: [id], onDelete: Cascade)
   coachId        String?
-  coach          User?           @relation("ConsultationCoach", fields: [coachId], references: [id], onDelete: SetNull)
+  coach          User?             @relation("ConsultationCoach", fields: [coachId], references: [id], onDelete: SetNull)
   area           CoachSpeciality
-  date           DateTime        @db.Date
+  date           DateTime          @db.Date
   targetWeightKg Float?
-  targetDate     DateTime?       @db.Date
+  targetDate     DateTime?         @db.Date
   planGiven      String?
-  nextFollowUp   DateTime?       @db.Date
+  nextFollowUp   DateTime?         @db.Date
   notes          String?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  suggestions    CoachSuggestion[]
 
   @@index([clientId])
   @@index([coachId, nextFollowUp])
@@ -1469,4 +1474,34 @@ model AccountInvite {
   createdAt   DateTime  @default(now())
 
   @@index([userId])
+}
+
+enum SuggestionStatus {
+  OFFERED
+  ACCEPTED
+  DECLINED
+}
+
+// A habit a coach suggested at a consultation. She adds it to her own habits in one tap (it becomes an ordinary habit she owns and
+// can change or delete) or says "not now". Her coaches in that speciality see whether she took it up and, if so, how often she did it.
+model CoachSuggestion {
+  id             String           @id @default(cuid())
+  clientId       String
+  client         User             @relation("SuggestionClient", fields: [clientId], references: [id], onDelete: Cascade)
+  coachId        String?
+  coach          User?            @relation("SuggestionCoach", fields: [coachId], references: [id], onDelete: SetNull)
+  consultationId String?
+  consultation   Consultation?    @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+  area           CoachSpeciality
+  title          String
+  daysPerWeek    Int
+  target         Float?
+  unit           String?
+  status         SuggestionStatus @default(OFFERED)
+  habitId        String?          @unique
+  habit          Habit?           @relation(fields: [habitId], references: [id], onDelete: SetNull)
+  createdAt      DateTime         @default(now())
+  respondedAt    DateTime?
+
+  @@index([clientId, status])
 }

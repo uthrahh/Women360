@@ -551,6 +551,18 @@ existing account by typing its address (409: the woman shares from Settings inst
 can leave); the client sees everything recorded except coach notes (which are in her export) and can remove any coach. Weight measured by a coach is also
 written to her own vitals (so calorie estimates use it); menstrual cycle/period lengths seed her cycle profile. e2e: `e2e/22-coach-clients.spec.ts`.
 
+**The coach's loop (2026-12-05):** a consultation can carry up to 5 suggested habits (`CoachSuggestion`, area = the consultation's): they wait in
+her Health advisor ("From your coach"); one tap makes an ordinary `Habit` she owns (`habitId` links it), "Not now" declines; she can still edit or
+delete the habit. Her coaches in that area see the status and, for an accepted one, `adherence()` (`clients/followUp.ts`, pure, tested): days done of
+days planned over the last 14 days or since she added it, by the habit's own done rule. Coach > **Today** (`GET /coach/clients/today`): follow-ups due or
+overdue from the latest consultation she can see (`followUpOf`: a later consultation closes an old date), clients who use the app and logged nothing in
+her areas for 7+ days ("gone quiet", only the log kinds her specialities cover), suggested habits taken up this week, and programme help requests; every
+name deep-links to `/coach?tab=clients&client=<id>`. The lifestyle section offers "Use these" from her own last 14 days (`lifestyleFromLogs`: sleep and
+water only, enough days only, rounded to the form's steps, only from kinds the coach may see; the coach confirms, nothing is written for her). Measurements
+draw weight and waist across visits (`ProgressCharts`, plain line, change since the first visit). "Printable plan" (`lib/generateClientPlanPdf.ts`,
+loaded on demand, unit-tested) prints only what this coach sees and **never the coach's notes or a declined habit**. Demo seed: Priya (demo woman) has a
+follow-up due, an accepted habit with ticks and one waiting; Lakshmi has two waiting.
+
 **Launch readiness (latest pass; the owner-only steps are in `docs/OPERATIONS.md`):**
 - *Clinician switch.* `CLINICAL_CONTENT` (server env, read per call, only the exact word "true" enables) hides every feature
   that needs clinical review: screening, conditions/"worth discussing" patterns, activity plans, explain-this cards, Learn, and the

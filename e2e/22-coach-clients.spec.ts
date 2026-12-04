@@ -77,8 +77,15 @@ test("a coach adds a client with her consent and records the assessment, measure
   await page.getByRole("button", { name: "Record a consultation" }).click();
   await page.getByLabel("Plan given").fill("Add a protein to breakfast");
   await page.getByLabel("Notes").fill("Busy mornings");
+  // A habit for her app, and a follow-up today (so it shows on the coach's Today screen).
+  await page.getByRole("button", { name: "Suggest a habit" }).click();
+  await page.getByRole("dialog").getByLabel("Habit", { exact: true }).fill(`Curd with breakfast ${run}`);
+  await page.getByRole("dialog").getByLabel("How often").selectOption("5");
+  await page.getByLabel("Next follow-up (optional)").fill(new Date().toLocaleDateString("en-CA"));
   await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Add a protein to breakfast")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Habits you suggested" }).getByText("Waiting for her to add it.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Printable plan" })).toBeVisible();
 
   await page.getByRole("button", { name: "Add a coach" }).click();
   await page.getByLabel("Coach", { exact: true }).selectOption({ label: `Fathima Fitness ${run}: Fitness and physiotherapy` });
@@ -127,5 +134,29 @@ test("she claims her record with the link and sees her coaches and plan, not the
   // The link worked once.
   const again = await page.request.get(`${API}/invites/${new URL(inviteLink).searchParams.get("token")}`);
   expect(again.status()).toBe(404);
+
+  // Her coach's habit is waiting in her Health advisor; one tap makes it hers.
+  await page.goto("/app/advisor");
+  await waitForApp(page);
+  await expect(page.getByRole("heading", { name: "From your coach" })).toBeVisible();
+  await page.getByRole("button", { name: new RegExp(`^Add to my habits\\s*: Curd with breakfast ${run}`) }).click();
+  await expect(page.getByText(`Added to your habits: Curd with breakfast ${run}`)).toBeVisible();
+  await page.goto("/app/habits");
+  await waitForApp(page);
+  await expect(page.getByText(`Curd with breakfast ${run}`).first()).toBeVisible();
   await context.close();
+});
+
+test("the coach's Today shows the follow-up due and the habit she took up, and the record shows how it is going", async ({ browser }) => {
+  const page = await signInPage(browser, nutrition);
+  await page.goto("/coach?tab=today");
+  await waitForApp(page);
+  await expect(page.getByRole("region", { name: "Follow-ups due" }).getByRole("link", { name: CLIENT })).toBeVisible();
+  const took = page.getByRole("region", { name: "Took up your habits this week" });
+  await expect(took.getByText(`Curd with breakfast ${run}`)).toBeVisible();
+  await audit(page);
+  await took.getByRole("link", { name: CLIENT }).click();
+  await expect(page.getByRole("heading", { name: CLIENT, level: 2 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Habits you suggested" }).getByText(/Done on 0 of 1 planned day/)).toBeVisible();
+  await page.context().close();
 });

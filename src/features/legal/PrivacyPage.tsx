@@ -153,7 +153,9 @@ export default function PrivacyPage() {
             consultations and the plans they give you. A practice can have several coaches, and each of your coaches sees only the parts that match
             their speciality (nutrition, fitness and physiotherapy, mental wellbeing, women's health; a general wellness coach sees all of it). Your
             basic and contact details are seen by all of your coaches. If you use the app, a coach also sees the last 14 days of what you log in
-            their area, as totals and ratings, never your written notes. You see what they recorded under Settings, Your coaches (their working
+            their area, as totals and ratings, never your written notes, and the date you last logged in their area (so they can check in if you've
+            gone quiet). A coach can also suggest habits: they wait in your Health advisor until you add them or say not now, and for a habit you
+            add, the coaches of that speciality see how many of its planned days you ticked. Nothing else about your habits. You see what they recorded under Settings, Your coaches (their working
             notes are in your data download), and you can remove any coach there at any time. Every time a coach opens your record or changes it,
             it is recorded in an audit log. Your coach can send you a one-time link (it works once, for 7 days) to set a password and use the app
             yourself; only a hash of the link is kept, and it is deleted 7 days after it expires or is used.

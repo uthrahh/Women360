@@ -1,6 +1,3 @@
-import { useEffect, useState } from "react";
-import { request } from "@/services/apiClient";
-import { localDateISO } from "@/services/mappers";
 import { shortDate } from "@/types/clients";
 
 type Day = Record<string, string | number | boolean | null | undefined> & { date: string };
@@ -22,12 +19,7 @@ function summary(d: Day): string {
 }
 
 /** What she logged in the last 14 days, cut by the server to the kinds this coach's specialities cover. Totals and ratings only. */
-export function ClientLogs({ clientId }: { clientId: string }) {
-  const [data, setData] = useState<{ kinds: string[]; days: Day[] } | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    request<{ kinds: string[]; days: Day[] }>(`/coach/clients/${clientId}/logs?today=${localDateISO()}`).then(setData).catch(() => setFailed(true));
-  }, [clientId]);
+export function ClientLogs({ data, failed }: { data: { kinds: string[]; days: Day[] } | null; failed: boolean }) {
   if (failed) return <p className="text-sm text-[var(--w360-text-muted)]">Her recent logs couldn't be loaded.</p>;
   if (!data) return <p className="text-sm text-[var(--w360-text-muted)]">Loading her recent logs…</p>;
   return (

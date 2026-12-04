@@ -76,6 +76,39 @@ export interface Basic {
   tracksCycle: boolean;
 }
 
+export interface HabitSuggestion {
+  title: string;
+  daysPerWeek: number;
+  target?: number | null;
+  unit?: string | null;
+}
+
+export interface SuggestionItem extends HabitSuggestion {
+  id: string;
+  area: Speciality;
+  status: "OFFERED" | "ACCEPTED" | "DECLINED";
+  suggestedOn: string;
+  coach: string | null;
+  mine: boolean;
+  stillHasHabit: boolean | null;
+  progress: { done: number; expected: number; window: number } | null;
+}
+
+export interface CoachToday {
+  followUps: { id: string; name: string; state: "overdue" | "today" | "soon"; date: string; daysLate: number }[];
+  quiet: { id: string; name: string; lastLogged: string | null }[];
+  tookUp: { clientId: string; name: string; title: string; on: string }[];
+  programmeHelp: number;
+  clients: number;
+}
+
+export interface LogPrefill {
+  sleepHours: number | null;
+  waterLitres: number | null;
+  activeDaysPerWeek: number | null;
+  basis: { sleepNights: number; waterDays: number; activeDays: number };
+}
+
 export interface ClientRecord {
   id: string;
   basic: Basic;
@@ -85,6 +118,7 @@ export interface ClientRecord {
   intake: Partial<Record<IntakeSection, Answers | undefined>>;
   consultations: ConsultationItem[];
   coaches: { id: string; name: string; specialities: Speciality[] }[];
+  suggestions: SuggestionItem[];
   app: { usesApp: boolean; inviteActiveUntil: string | null; canInvite: boolean };
 }
 

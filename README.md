@@ -32,6 +32,10 @@ behind every feature. The owner's launch checklists are mapped in [`docs/LAUNCH_
   ratio, lifestyle, medical, menstrual and dietary history with a 24-hour recall) and consultations with plans and follow-ups. A practice
   has several coaches, each with specialities, and each sees only the parts of a client's record that match. A one-time link lets the client
   claim her record and use the app.
+- Today: follow-ups due or overdue, clients who have gone quiet, habits clients just took up, and programme help requests, each one click
+  from the record.
+- Suggest habits at a consultation (the client adds each in one tap, and the coach sees how often she does it), progress charts across
+  visits, a lifestyle section pre-filled from the client's own logs, and a printable one-page plan to hand her.
 - Programme participants: build, publish and adjust their plans, answer help requests, write reviews.
 - People who chose to share their own logs.
 

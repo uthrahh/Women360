@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import clsx from "clsx";
 import { Search } from "lucide-react";
 import { clientService } from "@/services/clientService";
@@ -15,7 +16,13 @@ import { ClientRecordView } from "./ClientRecordView";
 export function ClientsTab() {
   const [list, setList] = useState<ClientListItem[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  // A link from Today names the client to open (?client=...).
+  const [params] = useSearchParams();
+  const [selected, setSelected] = useState<string | null>(params.get("client"));
+  useEffect(() => {
+    const wanted = params.get("client");
+    if (wanted) setSelected(wanted);
+  }, [params]);
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
 

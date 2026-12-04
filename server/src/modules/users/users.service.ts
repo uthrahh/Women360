@@ -44,6 +44,7 @@ export const usersService = {
         clientMeasurements: true,
         consultationsAbout: true,
         clientCoaches: { select: { coachId: true, createdAt: true } },
+        suggestionsReceived: { select: { title: true, daysPerWeek: true, target: true, unit: true, area: true, status: true, createdAt: true, respondedAt: true } },
         enrolments: { include: { programme: { select: { name: true, durationDays: true } }, assessments: true, tasks: { include: { events: true } }, planVersions: true, reviews: true } },
         cycleProfile: true,
         cycleEntries: true,
@@ -91,7 +92,7 @@ export const usersService = {
       // and the advisor ideas you said no to.
       family: { sharingWith: u.familyAccessGiven, sharedWithYou: u.familyAccessReceived, profilesYouKeep: u.managedProfiles },
       advisorDismissals: u.advisorDismissals,
-      coaching: { coaches: u.clientCoaches, details: u.clientProfile, assessment: u.clientIntake, measurements: u.clientMeasurements, consultations: u.consultationsAbout },
+      coaching: { coaches: u.clientCoaches, details: u.clientProfile, assessment: u.clientIntake, measurements: u.clientMeasurements, consultations: u.consultationsAbout, suggestedHabits: u.suggestionsReceived },
       cycleProfile: u.cycleProfile,
       cycleEntries: u.cycleEntries,
       mealEntries: u.mealEntries,

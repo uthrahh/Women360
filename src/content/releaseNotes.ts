@@ -21,6 +21,13 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    date: "2026-12-05",
+    headline: "Habits from your coach, in one tap",
+    details:
+      "When your coach suggests a habit at a consultation, it now waits at the top of your Health advisor: add it to your habits in one tap, or say not now. Your coach sees how often you tick a habit you added, and can hand you a printed plan with your measurements, habits and next visit.",
+    area: "Habits",
+  },
+  {
     date: "2026-11-25",
     headline: "Your coach can start your record with you",
     details:
