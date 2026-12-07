@@ -41,10 +41,25 @@ export async function runReminderTick(now: Date, send: Sender): Promise<TickResu
   const byUser = new Map<string, typeof subscriptions>();
   for (const s of subscriptions) byUser.set(s.userId, [...(byUser.get(s.userId) ?? []), s]);
 
+  // One read of every reminder time, so only the people with something inside this minute's window get the full (per-person) check.
+  // Without it the tick made several round trips for every subscribed person every minute, and outgrew the minute as people joined.
+  const userIds = [...byUser.keys()];
+  const [habitTimes, doseTimes] = await Promise.all([
+    prisma.habit.findMany({ where: { userId: { in: userIds }, archivedAt: null, reminder: { not: null } }, select: { userId: true, reminder: true } }),
+    prisma.medication.findMany({ where: { userId: { in: userIds }, NOT: { times: { isEmpty: true } } }, select: { userId: true, times: true } }),
+  ]);
+  const times = new Map<string, number[]>();
+  const add = (userId: string, at: number | null) => {
+    if (at !== null) times.set(userId, [...(times.get(userId) ?? []), at]);
+  };
+  for (const h of habitTimes) add(h.userId, parseReminder(h.reminder));
+  for (const m of doseTimes) for (const t of m.times) add(m.userId, parseTimeOfDay(t));
+
   for (const [userId, devices] of byUser) {
     result.people += 1;
     // Her most recently used device decides which clock "7:00 AM" is read on.
     const clock = localClock(now, devices[0].timezone);
+    if (!(times.get(userId) ?? []).some((at) => inWindow(clock.minutes, at))) continue;
     const due = await dueFor(userId, clock, now);
     for (const item of due) {
       const claimed = await claim(userId, item, clock.day);

@@ -24,8 +24,10 @@ behind every feature. The owner's launch checklists are mapped in [`docs/LAUNCH_
 - Game mode (off unless she turns it on): points, levels, daily quests and a run that never takes anything away.
 - Guided programmes: a coach-led plan of daily tasks over a set number of days, when an administrator has published one.
 - Family: profiles she keeps for relatives who don't use the app, and view-only or view-and-update access between accounts, which the
-  owner of the records grants and can stop at any time.
+  owner of the records offers as an invitation and can stop at any time.
 - Her data: download everything, delete the account, see what her coaches recorded and remove any coach.
+- "For my appointment": a summary of her own logs a doctor usually asks for, with her questions, to copy or save as a PDF; an optional PIN
+  lock for a shared phone; and a helpline and her emergency contact one tap away when she logs a very hard day.
 
 **For a coach** (`/coach`)
 - Clients: add a client during a consultation with her consent and record the assessment (details, measurements with BMI and waist-hip
@@ -150,6 +152,7 @@ email, the uptime monitor, backups, store listings) and how to do it is in [`doc
 | [`docs/INCIDENTS.md`](./docs/INCIDENTS.md) | Service levels, rollback, restore and breach steps |
 | [`docs/ANALYTICS.md`](./docs/ANALYTICS.md) | What is counted and what is never sent |
 | [`docs/RELEASE_NOTES.md`](./docs/RELEASE_NOTES.md) | How to write the in-app release notes |
+| [`docs/PRODUCT_REVIEW.md`](./docs/PRODUCT_REVIEW.md) | The product read as a buyer, the founder and a competitor would: what was found, fixed and left |
 | [`docs/SUPER_HEALTH_SPEC_STATUS.md`](./docs/SUPER_HEALTH_SPEC_STATUS.md) | The mentor's specification, mapped to what is built and what is not |
 | [`docs/DMCA.md`](./docs/DMCA.md) | DMCA agent registration |
 | [`server/README.md`](./server/README.md) | The API: layout, setup, tests, security notes |

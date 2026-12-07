@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { FAMILY_SCREENS, menuTree } from "@/config/navigation";
 import { FamilyProvider, useFamily } from "@/context/FamilyContext";
+import { AppLockGate } from "@/components/AppLockGate";
 import { Button } from "@/components/ui/Button";
 import { useTransitionNavigate } from "@/hooks/useTransitionNavigate";
 import { usePageTitle } from "@/hooks/usePageTitle";
@@ -24,7 +25,9 @@ export function AppShell() {
   return (
     <TipsProvider>
       <FamilyProvider>
-        <Shell />
+        <AppLockGate>
+          <Shell />
+        </AppLockGate>
       </FamilyProvider>
     </TipsProvider>
   );

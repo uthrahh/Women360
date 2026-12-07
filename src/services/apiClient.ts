@@ -70,6 +70,30 @@ interface Envelope<T> {
   error?: { code: string; message: string; details?: unknown };
 }
 
+/**
+ * What she reads when the request never reached Women360 (no connection, a dropped network, the server not answering). The browser's
+ * own wording ("Failed to fetch", "NetworkError when attempting to fetch resource") is never shown: it means nothing to anyone.
+ */
+export function networkError(): ApiError {
+  const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+  return new ApiError(
+    offline ? "You're offline. Check your connection and try again." : "Women360 can't be reached right now. Check your connection, or try again in a moment.",
+    0,
+    "NETWORK"
+  );
+}
+
+/** Runs a fetch, turning a connection failure into the plain message above. An abort (she left the screen) is passed through untouched. */
+async function reaching(run: () => Promise<Response>): Promise<Response> {
+  try {
+    return await run();
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    if (err instanceof TypeError) throw networkError();
+    throw err;
+  }
+}
+
 async function parseError(res: Response): Promise<ApiError> {
   try {
     const body = (await res.json()) as Envelope<never>;
@@ -89,11 +113,13 @@ async function performRefresh(): Promise<string> {
   const tokens = getTokens();
   if (!tokens) throw new ApiError("No session to refresh.", 401);
 
-  const res = await fetch(`${BASE_URL}/auth/refresh`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refreshToken: tokens.refreshToken }),
-  });
+  const res = await reaching(() =>
+    fetch(`${BASE_URL}/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken: tokens.refreshToken }),
+    })
+  );
   if (!res.ok) throw await parseError(res);
 
   const body = (await res.json()) as Envelope<{ accessToken: string; refreshToken: string }>;
@@ -139,12 +165,14 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
  */
 export async function requestStream(path: string, body: unknown, signal: AbortSignal, isRetry = false): Promise<Response> {
   const tokens = getTokens();
-  const res = await fetch(`${BASE_URL}${path}`, {
-    method: "POST",
-    signal,
-    headers: { "Content-Type": "application/json", Accept: "text/event-stream", ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}) },
-    body: JSON.stringify(body),
-  });
+  const res = await reaching(() =>
+    fetch(`${BASE_URL}${path}`, {
+      method: "POST",
+      signal,
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream", ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}) },
+      body: JSON.stringify(body),
+    })
+  );
   if (res.status === 401 && tokens && !isRetry) {
     try {
       await getSharedRefresh();
@@ -220,15 +248,17 @@ async function requestEnvelope<T>(path: string, init: RequestInit = {}, isRetry 
   if (actingFor?.access === "MONITOR" && (init.method ?? "GET").toUpperCase() !== "GET") {
     throw new ApiError(`${actingFor.name.split(" ")[0]} gave you view-only access, so you can look but not change anything.`, 403, "FORBIDDEN");
   }
-  const res = await fetchRetrying(`${BASE_URL}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
-      ...(actingFor ? { "X-Acting-For": actingFor.id } : {}),
-      ...init.headers,
-    },
-  });
+  const res = await reaching(() =>
+    fetchRetrying(`${BASE_URL}${path}`, {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
+        ...(actingFor ? { "X-Acting-For": actingFor.id } : {}),
+        ...init.headers,
+      },
+    })
+  );
 
   if (res.status === 401 && tokens && !isRetry) {
     try {

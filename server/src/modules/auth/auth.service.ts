@@ -1,3 +1,4 @@
+import { attachWaitingFamily } from "@/modules/family/family.service";
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/lib/password";
@@ -87,6 +88,9 @@ export const authService = {
         dateOfBirth: input.dateOfBirth ? new Date(input.dateOfBirth) : undefined,
       },
     });
+
+    // Family invitations or requests that were waiting for this address become hers.
+    await attachWaitingFamily(user.id, user.email);
 
     // Ask her to confirm the address. Not awaited, and a mail failure never fails the sign-up.
     void sendVerificationLink(user.id, user.email).catch((err) => logger.warn({ err }, "Could not send the confirmation email"));

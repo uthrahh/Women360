@@ -11,6 +11,7 @@ import { MOOD_LABELS } from "@/services/mappers";
 import { insightsService } from "@/services/insightsService";
 import { ExplainThisCard } from "@/components/ExplainThisCard";
 import { BreathingExercise } from "@/components/BreathingExercise";
+import { SupportNow } from "@/components/SupportNow";
 import { useFeatures } from "@/context/FeaturesContext";
 import { ChoiceRow } from "@/components/ui/ChoiceRow";
 
@@ -40,6 +41,7 @@ export default function WellbeingPage() {
   const [saving, setSaving] = useState(false);
   const [showLowMoodHelp, setShowLowMoodHelp] = useState(false);
   const [breathingOpen, setBreathingOpen] = useState(false);
+  const [struggling, setStruggling] = useState(false);
   const toast = useToast();
 
   const [failed, setFailed] = useState(false);
@@ -51,6 +53,10 @@ export default function WellbeingPage() {
 
   if (failed) return <ErrorState title="Couldn't load your wellbeing" description="Check your connection and try again." onRetry={load} />;
   if (!data) return <LoadingState label="Loading wellbeing" />;
+
+  // A route to a person when she says she is struggling, or her two most recent check-ins were both low ("Struggling" or "Low").
+  const recent = data.slice(-2);
+  const showSupport = struggling || (recent.length === 2 && recent.every((e) => e.mood <= 1));
 
   return (
     <div className="flex flex-col gap-6">
@@ -133,6 +139,7 @@ export default function WellbeingPage() {
                   // A low mood doesn't default to "must be PMS" — offer to
                   // look across sleep/hydration/activity/stress/cycle phase.
                   setShowLowMoodHelp(loggedMood <= 1);
+                  setStruggling(loggedMood === 0);
                 })
                 .catch((err) => toast.show(err instanceof Error ? err.message : "Couldn't save that. Please try again.", { tone: "error" }))
                 .finally(() => setSaving(false));
@@ -142,6 +149,8 @@ export default function WellbeingPage() {
           </Button>
         </CardBody>
       </Card>
+
+      {showSupport && <SupportNow />}
 
       {showLowMoodHelp && (
         <>

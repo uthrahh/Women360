@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { CalendarClock, ClipboardCheck } from "lucide-react";
+import { CalendarClock, ClipboardCheck, Sprout } from "lucide-react";
 import SpringCheck from "@/components/reactbits/SpringCheck";
 import { Card, CardBody } from "@/components/ui/Card";
 import { RollingNumber } from "@/components/ui/RollingNumber";
@@ -11,6 +11,7 @@ import { screeningService } from "@/services/screeningService";
 import { localDateISO } from "@/services/mappers";
 import type { Appointment, Habit, MedicationDose, WellbeingEntry } from "@/types";
 import { useFeatures } from "@/context/FeaturesContext";
+import { useFamily } from "@/context/FamilyContext";
 
 interface Task {
   id: string;
@@ -46,6 +47,7 @@ export function TodayTasks({
 }) {
   const nav = useNavigate();
   const { clinicalContent } = useFeatures();
+  const { acting } = useFamily();
   const toast = useToast();
   const [doses, setDoses] = useState<MedicationDose[] | null>(null);
   // Check-ups whose interval has passed. Never "not recorded yet": that would nag everyone on day one.
@@ -165,6 +167,15 @@ export function TodayTasks({
               </li>
             );
           })}
+          {habits.length === 0 && !acting && (
+            // Her first step, until she has one habit: a list with only "check in on how you feel" gives her nothing to build on.
+            <li>
+              <Link to="/app/habits" className="flex items-center gap-3 py-3 text-base">
+                <Sprout size={22} strokeWidth={1.75} className="text-[var(--w360-text-muted)] shrink-0" aria-hidden />
+                <span className="min-w-0 flex-1">Pick one small habit to build</span>
+              </Link>
+            </li>
+          )}
           {checkupsDue > 0 && (
             <li>
               <Link to="/app/health?tab=preventive" className="flex items-center gap-3 py-3 text-base">

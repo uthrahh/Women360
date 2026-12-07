@@ -10,6 +10,7 @@ import { recordAudit } from "@/lib/audit";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
 import { issueSession } from "@/modules/auth/session";
 import { publicUser } from "@/lib/publicUser";
+import { attachWaitingFamily } from "@/modules/family/family.service";
 import { SPECIALITIES, canSee, canSeeConsultation, effective, visibleLogs, visibleSections, type Section, type Speciality } from "./access";
 import { INTAKE, INTAKE_VERSION, bmi, checkSection, waistHip, type IntakeSection } from "./intake";
 import { adherence, followUpOf, lifestyleFromLogs } from "./followUp";
@@ -536,6 +537,7 @@ export const inviteService = {
       data: { email, passwordHash: await hashPassword(input.password), claimedAt: new Date(), sessionsValidAfter: new Date() },
     });
     await prisma.accountInvite.update({ where: { id: inv.id }, data: { usedAt: new Date() } });
+    if (user.role === "WOMAN") await attachWaitingFamily(user.id, user.email);
     await recordAudit({ actorId: u.id, actorRole: u.role, action: "account.claimed", targetType: "User", targetId: u.id });
     const session = await issueSession(user.id, user.role);
     return { user: publicUser(user), ...session };

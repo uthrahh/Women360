@@ -37,14 +37,42 @@ async function managedBy(managerId: string, profileId: string) {
   return p;
 }
 
-/** Finds a person's own account by the address they sign in with. Family access is between people, never staff or demo accounts. */
-async function personByEmail(email: string, selfId: string) {
-  const u = await prisma.user.findFirst({ where: { email: email.trim().toLowerCase(), deletedAt: null } });
-  if (!u || u.role !== "WOMAN" || u.isDemo || u.managedById || isProfileAddress(u.email)) {
-    throw new BadRequestError("No Women360 account uses that address. They can sign up first, then you can link to each other.");
-  }
-  if (u.id === selfId) throw new BadRequestError("That's your own address.");
+/** How many invitations and requests one person can have waiting at once (it stops the form being used to probe many addresses). */
+export const MAX_WAITING = 20;
+/** Waiting invitations to an address nobody has signed up with are removed after this many days (the daily sweep). */
+export const INVITE_DAYS = 30;
+
+/**
+ * The person who signs in with this address, if any, and only if they can take part in family access (a person: not staff, a demonstration
+ * account or a family profile). Never reported back to the asker: the caller treats "no one" and "someone" alike.
+ */
+async function personByEmail(email: string) {
+  const u = await prisma.user.findFirst({ where: { email, deletedAt: null } });
+  if (!u || u.role !== "WOMAN" || u.isDemo || u.managedById || isProfileAddress(u.email)) return null;
   return u;
+}
+
+async function assertRoomToAsk(userId: string) {
+  const waiting = await prisma.familyAccess.count({
+    where: { OR: [{ ownerId: userId, status: "INVITED" }, { viewerId: userId, status: "REQUESTED" }] },
+  });
+  if (waiting >= MAX_WAITING) throw new ConflictError(`You have ${MAX_WAITING} invitations or requests waiting. Withdraw some first.`);
+}
+
+/** When someone signs up (or claims a record) with an address that was invited or asked, the waiting rows become theirs. */
+export async function attachWaitingFamily(userId: string, email: string) {
+  const address = email.trim().toLowerCase();
+  await prisma.$transaction([
+    prisma.familyAccess.updateMany({ where: { viewerId: null, inviteEmail: address, status: "INVITED", NOT: { ownerId: userId } }, data: { viewerId: userId } }),
+    prisma.familyAccess.updateMany({ where: { ownerId: null, inviteEmail: address, status: "REQUESTED", NOT: { viewerId: userId } }, data: { ownerId: userId } }),
+  ]);
+}
+
+export async function purgeOldFamilyInvites(now = new Date()): Promise<number> {
+  const res = await prisma.familyAccess.deleteMany({
+    where: { status: { in: ["INVITED", "REQUESTED"] }, OR: [{ ownerId: null }, { viewerId: null }], createdAt: { lt: new Date(now.getTime() - INVITE_DAYS * 86_400_000) } },
+  });
+  return res.count;
 }
 
 export const familyService = {
@@ -61,10 +89,14 @@ export const familyService = {
     ]);
     return {
       managed: managed.map((m) => ({ ...m, dateOfBirth: m.dateOfBirth ? m.dateOfBirth.toISOString().slice(0, 10) : null })),
-      sharedWithMe: received.filter((r) => r.status === "ACTIVE").map((r) => ({ accessId: r.id, level: r.level, person: r.owner })),
-      myRequests: received.filter((r) => r.status === "REQUESTED").map((r) => ({ accessId: r.id, person: { name: r.owner.name, email: r.owner.email } })),
-      sharingWith: given.filter((g) => g.status === "ACTIVE").map((g) => ({ accessId: g.id, level: g.level, person: g.viewer })),
-      requestsToMe: given.filter((g) => g.status === "REQUESTED").map((g) => ({ accessId: g.id, person: { name: g.viewer.name, email: g.viewer.email } })),
+      sharedWithMe: received.filter((r) => r.status === "ACTIVE" && r.owner).map((r) => ({ accessId: r.id, level: r.level, person: r.owner! })),
+      // Someone offered me their records: they chose to tell me, so their name is shown. I accept or decline.
+      invitesToMe: received.filter((r) => r.status === "INVITED" && r.owner).map((r) => ({ accessId: r.id, level: r.level, person: { name: r.owner!.name, email: r.owner!.email } })),
+      // What I asked for and am waiting on: the address I typed, never a name (shown the same whether or not it has an account).
+      myRequests: received.filter((r) => r.status === "REQUESTED").map((r) => ({ accessId: r.id, email: r.inviteEmail ?? "" })),
+      sharingWith: given.filter((g) => g.status === "ACTIVE" && g.viewer).map((g) => ({ accessId: g.id, level: g.level, person: g.viewer! })),
+      myInvites: given.filter((g) => g.status === "INVITED").map((g) => ({ accessId: g.id, level: g.level, email: g.inviteEmail ?? "" })),
+      requestsToMe: given.filter((g) => g.status === "REQUESTED" && g.viewer).map((g) => ({ accessId: g.id, person: { name: g.viewer!.name, email: g.viewer!.email } })),
     };
   },
 
@@ -121,39 +153,70 @@ export const familyService = {
     await recordAudit({ actorId: managerId, actorRole: "WOMAN", action: "family.profile_deleted", targetType: "User" });
   },
 
-  /** She lets someone in her family see (MONITOR) or also change (MODIFY) her records. */
+  /**
+   * She offers her records to an address: an invitation the other person accepts. The answer is the same whether or not the address has an
+   * account, so the form can never be used to find out who uses Women360.
+   */
   async share(ownerId: string, email: string, level: "MONITOR" | "MODIFY") {
-    const viewer = await personByEmail(email, ownerId);
-    const row = await prisma.familyAccess.upsert({
-      where: { ownerId_viewerId: { ownerId, viewerId: viewer.id } },
-      create: { ownerId, viewerId: viewer.id, status: "ACTIVE", level },
-      update: { status: "ACTIVE", level },
-    });
-    const owner = await prisma.user.findUniqueOrThrow({ where: { id: ownerId }, select: { name: true } });
-    await recordAudit({ actorId: ownerId, actorRole: "WOMAN", action: "family.access_given", targetType: "FamilyAccess", targetId: row.id, metadata: { level } });
-    await notify(viewer.id, "Family access", `${owner.name} shared ${level === "MODIFY" ? "and lets you update" : "(to view)"} her records with you. Open Family to see them.`);
+    const address = email.trim().toLowerCase();
+    const me = await prisma.user.findUniqueOrThrow({ where: { id: ownerId }, select: { name: true, email: true } });
+    if (address === me.email) throw new BadRequestError("That's your own address.");
+    const viewer = await personByEmail(address);
+    const existing = await prisma.familyAccess.findFirst({ where: { ownerId, OR: [{ inviteEmail: address }, ...(viewer ? [{ viewerId: viewer.id }] : [])] } });
+    if (existing?.status === "ACTIVE") {
+      // Already sharing with them: this only changes the level (she can see that relationship already).
+      await prisma.familyAccess.update({ where: { id: existing.id }, data: { level } });
+      return { accessId: existing.id };
+    }
+    // They had already asked her (she sees their name in her requests): sharing answers the request.
+    if (existing?.status === "REQUESTED" && existing.viewerId) return familyService.setLevel(ownerId, existing.id, level).then(() => ({ accessId: existing.id }));
+    if (!existing) await assertRoomToAsk(ownerId);
+    const row = existing
+      ? await prisma.familyAccess.update({ where: { id: existing.id }, data: { status: "INVITED", level, inviteEmail: address } })
+      : await prisma.familyAccess.create({ data: { ownerId, viewerId: viewer?.id ?? null, status: "INVITED", level, inviteEmail: address } });
+    await recordAudit({ actorId: ownerId, actorRole: "WOMAN", action: "family.access_offered", targetType: "FamilyAccess", targetId: row.id, metadata: { level } });
+    if (viewer && !existing) await notify(viewer.id, "Family access", `${me.name} invited you to see her records. Open Family to accept or decline.`);
     return { accessId: row.id };
   },
 
-  /** She asks a family member for access to theirs; they choose the level, or decline. */
+  /** She asks for someone's records. Same rule: the same answer whether or not the address has an account. */
   async request(viewerId: string, email: string) {
-    const owner = await personByEmail(email, viewerId);
-    const existing = await prisma.familyAccess.findUnique({ where: { ownerId_viewerId: { ownerId: owner.id, viewerId } } });
-    if (existing?.status === "ACTIVE") throw new ConflictError("They already share their records with you.");
-    const row = existing ?? (await prisma.familyAccess.create({ data: { ownerId: owner.id, viewerId, status: "REQUESTED" } }));
-    const viewer = await prisma.user.findUniqueOrThrow({ where: { id: viewerId }, select: { name: true } });
-    if (!existing) await notify(owner.id, "A family member asked to see your records", `${viewer.name} asked. Open Family to choose what to share, or decline.`);
+    const address = email.trim().toLowerCase();
+    const me = await prisma.user.findUniqueOrThrow({ where: { id: viewerId }, select: { name: true, email: true } });
+    if (address === me.email) throw new BadRequestError("That's your own address.");
+    const owner = await personByEmail(address);
+    const existing = await prisma.familyAccess.findFirst({ where: { viewerId, OR: [{ inviteEmail: address }, ...(owner ? [{ ownerId: owner.id }] : [])] } });
+    if (existing) return { accessId: existing.id };
+    await assertRoomToAsk(viewerId);
+    const row = await prisma.familyAccess.create({ data: { ownerId: owner?.id ?? null, viewerId, status: "REQUESTED", inviteEmail: address } });
+    if (owner) await notify(owner.id, "A family member asked to see your records", `${me.name} asked. Open Family to choose what to share, or decline.`);
     return { accessId: row.id };
   },
 
-  /** Only the owner sets the level: approving a request, or changing it later. */
+  /** The person invited accepts: only then can she see the records. */
+  async accept(viewerId: string, accessId: string) {
+    const row = await prisma.familyAccess.findUnique({ where: { id: accessId } });
+    if (!row || row.viewerId !== viewerId || row.status !== "INVITED" || !row.ownerId) throw new NotFoundError();
+    await prisma.familyAccess.update({ where: { id: accessId }, data: { status: "ACTIVE" } });
+    await recordAudit({ actorId: viewerId, actorRole: "WOMAN", action: "family.access_accepted", targetType: "FamilyAccess", targetId: accessId });
+    const me = await prisma.user.findUniqueOrThrow({ where: { id: viewerId }, select: { name: true } });
+    await notify(row.ownerId, "Family access", `${me.name} accepted: they can now ${row.level === "MODIFY" ? "see and update" : "see"} your records.`);
+    return { ok: true };
+  },
+
+  /** Only the owner sets the level: answering a request, or changing it later. */
   async setLevel(ownerId: string, accessId: string, level: "MONITOR" | "MODIFY") {
     const row = await prisma.familyAccess.findUnique({ where: { id: accessId } });
-    if (!row || row.ownerId !== ownerId) throw new NotFoundError();
-    await prisma.familyAccess.update({ where: { id: accessId }, data: { status: "ACTIVE", level } });
+    // An invitation to an address with no account yet behaves exactly like one to an account, so this can't be used to probe either.
+    if (!row || row.ownerId !== ownerId || (!row.viewerId && row.status !== "INVITED")) throw new NotFoundError();
+    // Answering her request makes it active (she asked); an invitation she hasn't accepted stays waiting, at the new level.
+    const status = row.status === "INVITED" ? "INVITED" : "ACTIVE";
+    await prisma.familyAccess.update({ where: { id: accessId }, data: { status, level } });
     await recordAudit({ actorId: ownerId, actorRole: "WOMAN", action: "family.access_given", targetType: "FamilyAccess", targetId: accessId, metadata: { level } });
-    const owner = await prisma.user.findUniqueOrThrow({ where: { id: ownerId }, select: { name: true } });
-    await notify(row.viewerId, "Family access", `${owner.name} ${row.status === "REQUESTED" ? "accepted your request" : "changed your access"}: you can ${level === "MODIFY" ? "see and update" : "see"} her records.`);
+    if (status === "ACTIVE" && row.viewerId) {
+      const owner = await prisma.user.findUniqueOrThrow({ where: { id: ownerId }, select: { name: true } });
+      await notify(row.viewerId, "Family access", `${owner.name} ${row.status === "REQUESTED" ? "accepted your request" : "changed your access"}: you can ${level === "MODIFY" ? "see and update" : "see"} her records.`);
+    }
     return { ok: true };
   },
 

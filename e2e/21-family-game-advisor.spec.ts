@@ -75,6 +75,11 @@ test.describe("family", () => {
 
     await page.goto("/app/family");
     await waitForApp(page);
+    // Sharing is an invitation: nothing is visible until she accepts it.
+    await expect(page.getByRole("listitem").filter({ hasText: "Lata Tester" })).toHaveCount(0);
+    await expect(page.getByText(/invited you to view her records/)).toBeVisible();
+    await page.getByRole("button", { name: /^Accept\s*: Lata Tester/ }).click();
+    await expect(page.getByText("You can now open Lata Tester's records")).toBeVisible();
     const row = page.getByRole("listitem").filter({ hasText: "Lata Tester" });
     await expect(row.getByText("Shares with you · Can view")).toBeVisible();
     await row.getByRole("button", { name: /^Open records/ }).click();
@@ -88,16 +93,33 @@ test.describe("family", () => {
     await expectNoHorizontalScroll(page);
   });
 
-  test("she shares her own records and can change the access or stop it", async ({ page, request }) => {
+  test("she invites someone, and the screen never says whether the address has an account", async ({ page, request }) => {
     const sisterEmail = `e2e.sister.${Date.now()}@example.com`;
-    await request.post(`${API}/auth/register`, { data: { name: "Mira Tester", email: sisterEmail, password: `${crypto.randomBytes(9).toString("base64url")}-Aa9!`, dateOfBirth: "1992-07-07" } });
+    const nobody = `e2e.nobody.${Date.now()}@example.com`;
+    const reg = await request.post(`${API}/auth/register`, { data: { name: "Mira Tester", email: sisterEmail, password: `${crypto.randomBytes(9).toString("base64url")}-Aa9!`, dateOfBirth: "1992-07-07" } });
+    const sister = (await reg.json()).data.accessToken as string;
     await page.goto("/app/family");
     await waitForApp(page);
-    await page.getByRole("button", { name: "Share my records" }).click();
-    await page.getByLabel("Their Women360 address").fill(sisterEmail);
-    await page.getByRole("dialog").getByText("View and update", { exact: true }).click();
-    await page.getByRole("button", { name: "Share", exact: true }).click();
-    await expect(page.getByText("Shared. They've been told.")).toBeVisible();
+    for (const address of [sisterEmail, nobody]) {
+      await page.getByRole("button", { name: "Share my records" }).click();
+      await page.getByLabel("Their Women360 address").fill(address);
+      await page.getByRole("dialog").getByText("View and update", { exact: true }).click();
+      await page.getByRole("button", { name: "Invite", exact: true }).click();
+      await expect(page.getByText("Invitation saved. They'll see it when they sign in with that address.").first()).toBeVisible();
+    }
+    // Both wait the same way, by address only; no name appears before she accepts.
+    await expect(page.getByText(`Invited ${sisterEmail} to view and update. Nothing is shared until they accept.`)).toBeVisible();
+    await expect(page.getByText(`Invited ${nobody} to view and update. Nothing is shared until they accept.`)).toBeVisible();
+    await expect(page.getByText("Mira Tester")).toHaveCount(0);
+    await page.getByRole("listitem").filter({ hasText: nobody }).getByRole("button", { name: /^Withdraw/ }).click();
+    await expect(page.getByText("Invitation withdrawn")).toBeVisible();
+
+    // Her sister accepts; now she is listed by name, and the access can be changed or stopped.
+    const overview = await request.get(`${API}/family`, { headers: { Authorization: `Bearer ${sister}` } });
+    const invite = (await overview.json()).data.invitesToMe[0].accessId as string;
+    expect((await request.post(`${API}/family/access/${invite}/accept`, { headers: { Authorization: `Bearer ${sister}` } })).status()).toBe(200);
+    await page.reload();
+    await waitForApp(page);
     const row = page.getByRole("listitem").filter({ hasText: "Mira Tester" });
     await expect(row.getByRole("radio", { name: "View and update" })).toBeChecked();
     await row.getByRole("button", { name: "Stop sharing" }).click();

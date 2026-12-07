@@ -67,4 +67,5 @@ familyRouter.get(
 familyRouter.post("/share", forbidDemo, validate({ body: emailBody.extend({ level }) }), asyncHandler(async (req, res) => created(res, await familyService.share(req.user!.id, req.body.email, req.body.level))));
 familyRouter.post("/request", forbidDemo, validate({ body: emailBody }), asyncHandler(async (req, res) => created(res, await familyService.request(req.user!.id, req.body.email))));
 familyRouter.put("/access/:id", forbidDemo, validate({ params: id, body: z.object({ level }) }), asyncHandler(async (req, res) => ok(res, await familyService.setLevel(req.user!.id, req.params.id, req.body.level))));
+familyRouter.post("/access/:id/accept", forbidDemo, validate({ params: id }), asyncHandler(async (req, res) => ok(res, await familyService.accept(req.user!.id, req.params.id))));
 familyRouter.delete("/access/:id", validate({ params: id }), asyncHandler(async (req, res) => ok(res, await familyService.end(req.user!.id, req.params.id))));

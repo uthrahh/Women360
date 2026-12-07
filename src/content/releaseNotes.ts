@@ -21,6 +21,40 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    date: "2026-12-07",
+    headline: "Lock Women360 with a PIN on this device",
+    details:
+      "In Settings, Features, you can now set a 4 or 6 digit PIN that Women360 asks for when you open it, and again after you leave it for a while if you choose. It helps on a phone or computer you share. The PIN stays on this device as a scrambled code, and five wrong tries sign you out.",
+    area: "Privacy",
+  },
+  {
+    date: "2026-12-07",
+    headline: "Take a summary of your logs to an appointment",
+    details:
+      "On Health, Appointments, \"For my appointment\" gathers what a doctor usually asks: your recent periods, symptoms, medicines and how often you took them, measurements, sleep and mood. Add your own questions, then copy it or save it as a PDF. It is your own logs, not a diagnosis, and it isn't saved anywhere.",
+    area: "Health",
+  },
+  {
+    date: "2026-12-07",
+    headline: "Family sharing now starts with an invitation",
+    details:
+      "Sharing your records with a family member now sends an invitation they accept, and nothing is visible to them until they do. Until then you see only the address you typed, so no one can use Women360 to find out whether someone has an account. An invitation to someone who hasn't signed up yet waits 30 days for them.",
+    area: "Privacy",
+  },
+  {
+    date: "2026-12-07",
+    headline: "Help close at hand on a very hard day",
+    details:
+      "When you log that you're struggling, or a low mood two check-ins in a row, Wellbeing now shows how to reach Tele-MANAS, India's free mental health helpline, and emergency services, with a button to call your emergency contact if you have added one. Nothing about this is sent to anyone.",
+  },
+  {
+    date: "2026-12-07",
+    headline: "Clearer messages when the connection drops",
+    details:
+      "If your phone is offline or Women360 can't be reached, screens now say so in plain words instead of a technical error. What you were doing stays on screen so you can try again.",
+    area: "Reliability",
+  },
+  {
     date: "2026-12-05",
     headline: "Habits from your coach, in one tap",
     details:

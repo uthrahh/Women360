@@ -11,8 +11,13 @@ export interface FamilyPerson {
 export interface FamilyOverview {
   managed: { id: string; name: string; relation: string | null; dateOfBirth: string | null; cycleTracking: boolean; avatarInitials: string | null }[];
   sharedWithMe: { accessId: string; level: FamilyLevel; person: FamilyPerson }[];
-  myRequests: { accessId: string; person: { name: string; email: string } }[];
+  /** Someone offered her their records; she accepts or declines. */
+  invitesToMe: { accessId: string; level: FamilyLevel; person: { name: string; email: string } }[];
+  /** Requests she sent, shown by the address she typed (never a name, so the screen can't reveal who has an account). */
+  myRequests: { accessId: string; email: string }[];
   sharingWith: { accessId: string; level: FamilyLevel; person: FamilyPerson }[];
+  /** Invitations she sent that haven't been accepted yet, by the address she typed. */
+  myInvites: { accessId: string; level: FamilyLevel; email: string }[];
   requestsToMe: { accessId: string; person: { name: string; email: string } }[];
 }
 

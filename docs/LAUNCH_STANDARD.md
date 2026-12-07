@@ -72,6 +72,8 @@ Automated guards:
 | SQL injection | Done: Prisma parameterises everything. *(guarded)* no SQL built from strings. |
 | Database rules (row-level security) | Done: RLS on every table, the automatic data API's roles have no rights. *(guarded)* by a server test and by the migration check. |
 | Rate limiting | Done: per minute for the API, stricter for auth, plus database-backed sign-in lockout. |
+| Account enumeration | Partly done: sign-in, password reset and family sharing answer the same whether or not an address has an account (family sharing is an invitation, at most 20 waiting, `family.test.ts`). Sign-up still says an address is taken; closing it needs an email-first sign-up (`docs/PRODUCT_REVIEW.md`). |
+| Shared devices | Done: an optional PIN lock on the device (Settings > Features; PBKDF2 hash in the browser's storage, never sent; five wrong tries sign out). |
 | Spend cap | Owner: everything runs on free tiers today; set a spend limit or alert in Render, Vercel, Supabase and Brevo before upgrading any of them. |
 | Secure file uploads | N/A: there are no uploads. |
 | CSRF protection | N/A by design: sign-in uses bearer tokens, never cookies (tested), so a cross-site request carries no credentials. |

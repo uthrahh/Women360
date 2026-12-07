@@ -142,12 +142,29 @@ export default function FamilyPage() {
             ))}
           </ul>
         )}
+        {data.invitesToMe.map((r) => (
+          <div key={r.accessId} className="rounded-xl border border-maroon-600 dark:border-maroon-300 p-4 flex flex-col gap-3">
+            <p className="text-sm">
+              <span className="font-medium">{r.person.name}</span> ({r.person.email}) invited you to {r.level === "MODIFY" ? "view and update" : "view"} her records.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => act(() => familyService.accept(r.accessId), `You can now open ${r.person.name}'s records`, "Couldn't accept it.")}>
+                Accept<span className="sr-only">: {r.person.name}</span>
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => act(() => familyService.end(r.accessId), "Declined", "Couldn't decline.")}>
+                Decline<span className="sr-only">: {r.person.name}</span>
+              </Button>
+            </div>
+          </div>
+        ))}
         {data.myRequests.length > 0 && (
           <ul className="flex flex-col gap-1.5 text-sm">
             {data.myRequests.map((r) => (
-              <li key={r.accessId} className="flex flex-wrap items-center gap-2">
-                <span>Waiting for {r.person.name} to answer your request.</span>
-                <Button size="sm" variant="ghost" onClick={() => act(() => familyService.end(r.accessId), "Request withdrawn", "Couldn't withdraw it.")}>Withdraw</Button>
+              <li key={r.accessId} className="flex flex-wrap items-center gap-2 min-w-0">
+                <span className="min-w-0 break-all">Asked {r.email}. Waiting for an answer.</span>
+                <Button size="sm" variant="ghost" onClick={() => act(() => familyService.end(r.accessId), "Request withdrawn", "Couldn't withdraw it.")}>
+                  Withdraw<span className="sr-only">: {r.email}</span>
+                </Button>
               </li>
             ))}
           </ul>
@@ -167,6 +184,18 @@ export default function FamilyPage() {
             </div>
           </div>
         ))}
+        {data.myInvites.length > 0 && (
+          <ul className="flex flex-col gap-1.5 text-sm">
+            {data.myInvites.map((r) => (
+              <li key={r.accessId} className="flex flex-wrap items-center gap-2 min-w-0">
+                <span className="min-w-0 break-all">Invited {r.email} to {r.level === "MODIFY" ? "view and update" : "view"}. Nothing is shared until they accept.</span>
+                <Button size="sm" variant="ghost" onClick={() => act(() => familyService.end(r.accessId), "Invitation withdrawn", "Couldn't withdraw it.")}>
+                  Withdraw<span className="sr-only">: {r.email}</span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
         {data.sharingWith.length === 0 ? (
           <p className="text-sm">No one.</p>
         ) : (
@@ -299,7 +328,8 @@ function EmailDialog({ kind, open, onClose, onSaved }: { kind: "share" | "ask"; 
           try {
             if (kind === "share") await familyService.share(email.trim(), level);
             else await familyService.ask(email.trim());
-            toast.show(kind === "share" ? "Shared. They've been told." : "Asked. They choose what to share.");
+            // The same message whether or not the address has an account: this screen never says who uses Women360.
+            toast.show(kind === "share" ? "Invitation saved. They'll see it when they sign in with that address." : "Request saved. If they use Women360 with that address, they'll see it.");
             onSaved();
             onClose();
           } catch (err) {
@@ -318,7 +348,12 @@ function EmailDialog({ kind, open, onClose, onSaved }: { kind: "share" | "ask"; 
         ) : (
           <p className="text-xs text-[var(--w360-text-muted)]">They decide whether you can view, or view and update, their records, and can stop it at any time.</p>
         )}
-        <Button type="submit" disabled={busy}>{busy ? "Sending…" : kind === "share" ? "Share" : "Ask"}</Button>
+        <p className="text-xs text-[var(--w360-text-muted)]">
+          {kind === "share"
+            ? "Nothing is shared until they accept. If they don't have an account yet, the invitation waits 30 days for them to sign up with this address."
+            : "If no one uses Women360 with this address, the request simply waits and is removed after 30 days."}
+        </p>
+        <Button type="submit" disabled={busy}>{busy ? "Sending…" : kind === "share" ? "Invite" : "Ask"}</Button>
       </form>
     </Modal>
   );

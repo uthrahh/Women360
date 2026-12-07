@@ -13,5 +13,6 @@ export const familyService = {
   share: (email: string, level: FamilyLevel) => request<{ accessId: string }>("/family/share", json("POST", { email, level })),
   ask: (email: string) => request<{ accessId: string }>("/family/request", json("POST", { email })),
   setLevel: (accessId: string, level: FamilyLevel) => request(`/family/access/${accessId}`, json("PUT", { level })),
+  accept: (accessId: string) => request(`/family/access/${accessId}/accept`, { method: "POST" }),
   end: (accessId: string) => request(`/family/access/${accessId}`, { method: "DELETE" }),
 };

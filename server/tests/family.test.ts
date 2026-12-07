@@ -133,18 +133,52 @@ describe("access between two accounts: monitor and modify", () => {
     expect((await request(app).get("/api/v1/sleep/summary").set(as(daughter.token, mom.id))).status).toBe(403);
   });
 
-  it("sharing directly by address, and either side can end it", async () => {
+  it("sharing is an invitation: nothing is visible until the other person accepts, and either side can end it", async () => {
     const s = await request(app).post("/api/v1/family/share").set(as(mom.token)).send({ email: daughter.email, level: "MONITOR" });
     expect(s.status).toBe(201);
+    expect((await request(app).get("/api/v1/sleep/summary").set(as(daughter.token, mom.id))).status).toBe(403);
+    const inbox = await request(app).get("/api/v1/family").set(as(daughter.token));
+    expect(inbox.body.data.invitesToMe[0]).toMatchObject({ accessId: s.body.data.accessId, person: { name: "Fam Mom" } });
+    // Only the person invited can accept.
+    expect((await request(app).post(`/api/v1/family/access/${s.body.data.accessId}/accept`).set(as(mom.token))).status).toBe(404);
+    expect((await request(app).post(`/api/v1/family/access/${s.body.data.accessId}/accept`).set(as(daughter.token))).status).toBe(200);
     expect((await request(app).get("/api/v1/sleep/summary").set(as(daughter.token, mom.id))).status).toBe(200);
     expect((await request(app).delete(`/api/v1/family/access/${s.body.data.accessId}`).set(as(daughter.token))).status).toBe(200);
     expect((await request(app).get("/api/v1/sleep/summary").set(as(daughter.token, mom.id))).status).toBe(403);
   });
 
-  it("an unknown address says so plainly", async () => {
-    const res = await request(app).post("/api/v1/family/share").set(as(mom.token)).send({ email: "nobody.here@example.com", level: "MONITOR" });
-    expect(res.status).toBe(400);
+  it("never reveals whether an address has an account: same answer, same listing, and the invitation waits for a sign-up", async () => {
+    const stranger = `not.yet.${Date.now()}@example.com`;
+    const known = await request(app).post("/api/v1/family/share").set(as(mom.token)).send({ email: daughter.email, level: "MODIFY" });
+    const unknown = await request(app).post("/api/v1/family/share").set(as(mom.token)).send({ email: stranger, level: "MODIFY" });
+    expect(unknown.status).toBe(known.status);
+    expect(Object.keys(unknown.body.data)).toEqual(Object.keys(known.body.data));
+    const mine = await request(app).get("/api/v1/family").set(as(mom.token));
+    // Both show only the address she typed, never a name.
+    const waiting = mine.body.data.myInvites.map((x: { email: string }) => x.email).sort();
+    expect(waiting).toEqual([daughter.email, stranger].sort());
+    expect(JSON.stringify(mine.body.data.myInvites)).not.toContain("Fam Daughter");
+    // Changing the level of a waiting invitation answers the same way for both.
+    const ids = mine.body.data.myInvites.map((x: { accessId: string }) => x.accessId);
+    for (const accessId of ids) expect((await request(app).put(`/api/v1/family/access/${accessId}`).set(as(mom.token)).send({ level: "MONITOR" })).status).toBe(200);
+    for (const accessId of ids) await request(app).put(`/api/v1/family/access/${accessId}`).set(as(mom.token)).send({ level: "MODIFY" });
+    // The same for a request.
+    const askKnown = await request(app).post("/api/v1/family/request").set(as(daughter.token)).send({ email: mom.email });
+    const askUnknown = await request(app).post("/api/v1/family/request").set(as(daughter.token)).send({ email: `nobody.${Date.now()}@example.com` });
+    expect(askUnknown.status).toBe(askKnown.status);
+    // Someone signs up with the invited address: the invitation is waiting for her.
+    const reg = await request(app).post("/api/v1/auth/register").send({ name: "Fam Newcomer", email: stranger, password: "a-long-enough-password" });
+    const inbox = await request(app).get("/api/v1/family").set(as(reg.body.data.accessToken));
+    expect(inbox.body.data.invitesToMe[0]).toMatchObject({ level: "MODIFY", person: { name: "Fam Mom" } });
   });
+
+  it("limits how many invitations can wait at once, so the form can't be used to probe addresses", async () => {
+    const prober = await registerUser("Fam Prober");
+    for (let n = 0; n < 20; n++) {
+      expect((await request(app).post("/api/v1/family/share").set(as(prober.token)).send({ email: `probe.${n}.${Date.now()}@example.com`, level: "MONITOR" })).status).toBe(201);
+    }
+    expect((await request(app).post("/api/v1/family/share").set(as(prober.token)).send({ email: `probe.x.${Date.now()}@example.com`, level: "MONITOR" })).status).toBe(409);
+  }, 30_000);
 
   it("she can turn the cycle tracker off for herself", async () => {
     const res = await request(app).patch("/api/v1/users/me").set(as(mom.token)).send({ cycleTracking: false });

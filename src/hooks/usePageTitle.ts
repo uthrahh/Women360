@@ -6,7 +6,7 @@ const BASE = "Women360";
 export function usePageTitle(title?: string) {
   useEffect(() => {
     const previous = document.title;
-    document.title = title ? `${title} · ${BASE}` : `${BASE} — Your health, understood`;
+    document.title = title ? `${title} · ${BASE}` : `${BASE} — Track your health, act early`;
     return () => {
       document.title = previous;
     };

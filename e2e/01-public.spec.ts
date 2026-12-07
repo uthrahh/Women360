@@ -8,7 +8,7 @@ test.describe("landing page", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("See how your sleep, food, mood and cycle fit together.");
     await expect(page.getByRole("link", { name: "Create your account" }).first()).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Get started" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Create account" })).toBeVisible();
     // While the review-needed features are off, the page must not promise them.
     const text = await page.locator("main").innerText();
     expect(text).not.toMatch(/screening|check-ups are due|worth taking to a doctor|activity plan/i);

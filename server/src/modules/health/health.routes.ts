@@ -4,6 +4,9 @@ import { validate } from "@/middleware/validate";
 import { requireAuth } from "@/middleware/auth";
 import { created, noContent, ok } from "@/lib/response";
 import { healthService } from "./health.service";
+import { visitSummaryFor } from "./visitSummary";
+import { z } from "zod";
+import { isValidIsoDay } from "@/lib/streak";
 import {
   adherenceQuerySchema,
   appointmentSchema,
@@ -17,6 +20,13 @@ export const healthRouter = Router();
 healthRouter.use(requireAuth);
 
 // Appointments
+// "For my appointment": the facts from her own logs a doctor usually asks for, on one page. Read-only, no interpretation.
+healthRouter.get(
+  "/visit-summary",
+  validate({ query: z.object({ today: z.string().refine(isValidIsoDay, "Use a date in YYYY-MM-DD format.") }) }),
+  asyncHandler(async (req, res) => ok(res, await visitSummaryFor(req.user!.id, (req.query as { today: string }).today)))
+);
+
 healthRouter.get(
   "/appointments",
   asyncHandler(async (req, res) => ok(res, await healthService.listAppointments(req.user!.id)))

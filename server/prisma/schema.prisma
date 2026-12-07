@@ -1333,21 +1333,27 @@ enum FamilyAccessLevel {
 
 enum FamilyAccessStatus {
   REQUESTED
+  INVITED
   ACTIVE
 }
 
 // The owner's records may be seen (MONITOR) or seen and changed (MODIFY) by the viewer. Only the owner decides the level,
 // changes it or ends it; the viewer can ask (REQUESTED, no level yet) and can stop looking at any time. Ending it deletes the row.
+// Who has an account is never revealed by asking: an invitation (the owner offers, INVITED) or a request (the viewer asks, REQUESTED) to an
+// address is stored and shown the same way whether or not the address has an account. With no account the other side's id is null and
+// `inviteEmail` holds the address; signing up with it later attaches the row. The person invited always accepts before anything is shared.
 model FamilyAccess {
-  id        String             @id @default(cuid())
-  ownerId   String
-  owner     User               @relation("FamilyAccessOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  viewerId  String
-  viewer    User               @relation("FamilyAccessViewer", fields: [viewerId], references: [id], onDelete: Cascade)
-  status    FamilyAccessStatus
-  level     FamilyAccessLevel?
-  createdAt DateTime           @default(now())
-  updatedAt DateTime           @updatedAt
+  id          String             @id @default(cuid())
+  ownerId     String?
+  owner       User?              @relation("FamilyAccessOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  viewerId    String?
+  viewer      User?              @relation("FamilyAccessViewer", fields: [viewerId], references: [id], onDelete: Cascade)
+  status      FamilyAccessStatus
+  level       FamilyAccessLevel?
+  // The address the person who started it typed. Shown to her while it waits, instead of a name (a name would reveal the account).
+  inviteEmail String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
 
   @@unique([ownerId, viewerId])
   @@index([viewerId])

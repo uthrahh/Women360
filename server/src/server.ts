@@ -12,6 +12,7 @@ import { sendPush } from "@/modules/push/sender";
 import { rollUp } from "@/modules/usage/usage.service";
 import { purgeOldIdempotencyKeys } from "@/middleware/idempotency";
 import { purgeOldAdvisorDismissals } from "@/modules/advisor/advisor.service";
+import { purgeOldFamilyInvites } from "@/modules/family/family.service";
 
 const app = createApp();
 
@@ -29,7 +30,7 @@ server.requestTimeout = 120_000;
 // start and then daily. A failed sweep is logged, never fatal.
 async function sweep() {
   try {
-    const [events, throttles, pushRecords, keys, tokens, chatTurns, dismissals] = await Promise.all([
+    const [events, throttles, pushRecords, keys, tokens, chatTurns, dismissals, invites] = await Promise.all([
       purgeOldSecurityEvents(),
       purgeStaleThrottles(),
       purgeOldPushRecords(),
@@ -37,8 +38,9 @@ async function sweep() {
       purgeSpentTokens(),
       purgeChatTurns(),
       purgeOldAdvisorDismissals(),
+      purgeOldFamilyInvites(),
     ]);
-    if (events + throttles + pushRecords + keys + tokens + chatTurns + dismissals > 0) logger.info({ events, throttles, pushRecords, keys, tokens, chatTurns, dismissals }, "Purged expired security data");
+    if (events + throttles + pushRecords + keys + tokens + chatTurns + dismissals + invites > 0) logger.info({ events, throttles, pushRecords, keys, tokens, chatTurns, dismissals, invites }, "Purged expired security data");
   } catch (err) {
     logger.error({ err }, "Security data sweep failed");
   }

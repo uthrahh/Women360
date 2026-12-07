@@ -1,3 +1,4 @@
+import { VisitSummaryDialog } from "./VisitSummaryDialog";
 import { useEffect, useState, type FormEvent, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import { healthService } from "@/services/healthService";
@@ -68,6 +69,7 @@ function apptToForm(a: Appointment): ApptFormValues {
 }
 
 export default function HealthPage() {
+  const [visitOpen, setVisitOpen] = useState(false);
   const { senior } = useApp();
   const { clinicalContent } = useFeatures();
   const [params] = useSearchParams();
@@ -522,7 +524,8 @@ export default function HealthPage() {
             id: "appointments", label: "Appointments",
             content: (
               <div className="flex flex-col gap-3">
-                <div className="flex justify-end">
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => setVisitOpen(true)}>For my appointment</Button>
                   <LogPopover
                     open={apptModal === "new"}
                     onOpenChange={(o) => (o ? openAddAppt() : setApptModal(null))}
@@ -568,6 +571,7 @@ export default function HealthPage() {
           },
         ]}
       />
+      <VisitSummaryDialog open={visitOpen} onClose={() => setVisitOpen(false)} />
       {addModal}
       {medModalUi}
       {apptModalUi}

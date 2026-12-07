@@ -1,3 +1,4 @@
+import { AppLockSetting } from "./AppLockSetting";
 import { CoachingTab } from "./CoachingTab";
 import { useSearchParams } from "react-router-dom";
 import { useSounds } from "@/hooks/useSounds";
@@ -137,6 +138,7 @@ export default function SettingsPage() {
                   checked={auth.user?.cycleTracking !== false}
                   onChange={() => setFeature({ cycleTracking: auth.user?.cycleTracking === false }, auth.user?.cycleTracking === false ? "Cycle tracker on" : "Cycle tracker off")}
                 />
+                <AppLockSetting />
                 <ToggleRow
                   title="Game mode"
                   description="Points, levels, a daily run and quests for looking after yourself. Nothing is taken away for a missed day, and nothing rewards a number on a scale."

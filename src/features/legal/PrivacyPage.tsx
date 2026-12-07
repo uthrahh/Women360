@@ -161,8 +161,11 @@ export default function PrivacyPage() {
             yourself; only a hash of the link is kept, and it is deleted 7 days after it expires or is used.
           </p>
           <p>
-            Family access is also your choice. You can let a family member who has their own Women360 account view your records, or view
-            and update them, and change or stop that at any time; they can ask, but only you decide. It covers your tracking (cycle, food
+            Family access is also your choice. You can invite a family member, by their email address, to view your records, or view
+            and update them, and change or stop that at any time; they can ask, but only you decide. Nothing is shared until the person you
+            invited accepts, and until then you see only the address you typed, never whether it belongs to a Women360 account: that stays
+            private for everyone. An invitation or request to an address with no account waits 30 days for someone to sign up with it and is
+            then deleted. It covers your tracking (cycle, food
             and water, activity and steps, sleep, mood, habits, goals, medicines, appointments and measurements). It never covers your
             account, password, data download, contraception or pregnancy record, health profile, messages, programme or AI chat. Each time
             someone opens your records, and every change they make, is recorded in an audit log (which screen was changed, never what was
@@ -171,7 +174,8 @@ export default function PrivacyPage() {
             sign in; you can download or delete it from the Family screen; and it is deleted with your account.
           </p>
           <p>
-            Women360 doesn't sell your data and doesn't show advertising. Your sign-in is kept in your browser's own storage on your device, along with a few settings for this device only (light or dark, sounds on or off, which tips you have seen) and, if the date of birth given at sign-up meant an account couldn't be created, a note of that. None of these settings are sent to us.
+            Women360 doesn't sell your data and doesn't show advertising. Your sign-in is kept in your browser's own storage on your device, along with a few settings for this device only (light or dark, sounds on or off, which tips you have seen), a scrambled form of your app lock PIN if you set one (never the PIN itself), and, if the date of birth given at sign-up meant an account couldn't be created, a note of that. None of these settings are sent to us.
+            The "For my appointment" summary is put together from your records each time you open it and isn't saved; the questions you type into it stay on your screen.
             {analyticsEnabled()
               ? " Inside your account the site sets no cookies and uses no third-party analytics or tracking tools."
               : " The site sets no cookies and uses no third-party analytics or tracking tools."}

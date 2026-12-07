@@ -563,6 +563,23 @@ draw weight and waist across visits (`ProgressCharts`, plain line, change since 
 loaded on demand, unit-tested) prints only what this coach sees and **never the coach's notes or a declined habit**. Demo seed: Priya (demo woman) has a
 follow-up due, an accepted habit with ticks and one waiting; Lakshmi has two waiting.
 
+**Product review pass (2026-12-07; `docs/PRODUCT_REVIEW.md`):** the product read as a women's-health VP, the founder and a competitor.
+- *Family sharing is an invitation* (`FamilyAccessStatus` REQUESTED / INVITED / ACTIVE; `ownerId`/`viewerId` nullable, `inviteEmail`). Share and
+  ask answer, list and change **identically whether or not the address has an account**: she sees only the address she typed until the other
+  person accepts (`POST /family/access/:id/accept`); nothing is visible before that; a waiting row for an unknown address is attached at
+  sign-up or client claim (`attachWaitingFamily`) and swept after 30 days; at most 20 wait per person. Never add a response, a toast or a
+  status code that differs by whether the address exists.
+- *App lock* (`lib/appLock.ts`, `AppLockGate` inside `AppShell`, Settings > Features): PBKDF2 PIN hash in localStorage per account, never
+  sent; locks on open and after 0/1/5 minutes hidden; 5 wrong tries (or "Forgot") sign out and remove it; turning it off needs the PIN.
+- *"For my appointment"* (`GET /health/visit-summary`, `modules/health/visitSummary.ts`; `lib/visitSummary.ts`, `VisitSummaryDialog`): her
+  own logs only, nothing interpreted, her questions never stored.
+- *`SupportNow`* on Wellbeing after "Struggling" or two low check-ins in a row: Tele-MANAS 14416 / 1-800-891-4416, 112, her emergency
+  contact. Keep the numbers India's until the target region changes, and keep it plain text (never a hint).
+- *Network failures* become `ApiError(…, 0, "NETWORK")` with plain words (`networkError()` in `apiClient.ts`); never show a raw fetch error.
+- *Reminder job*: `runReminderTick` reads all reminder times in two queries and checks a person fully only when something is in the window;
+  don't reintroduce per-subscriber queries before that filter.
+- Share preview (`public/og.png`, Open Graph/Twitter tags in `index.html`) and maskable icons/shortcuts in the manifest.
+
 **Launch readiness (latest pass; the owner-only steps are in `docs/OPERATIONS.md`):**
 - *Clinician switch.* `CLINICAL_CONTENT` (server env, read per call, only the exact word "true" enables) hides every feature
   that needs clinical review: screening, conditions/"worth discussing" patterns, activity plans, explain-this cards, Learn, and the

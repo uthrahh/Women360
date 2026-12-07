@@ -24,8 +24,6 @@ const SOFT_SHADOW = "shadow-[0_4px_20px_-2px_rgba(0,0,0,0.05)]";
 const H2 = "font-display text-3xl sm:text-4xl font-semibold tracking-tight [text-wrap:balance]";
 
 
-// Every line is something the app does today. The check-up and pattern rules are marked as
-// not yet reviewed by a clinician inside the app, and the FAQ below says so.
 // Every line is something the app does today. (The screening schedule, the "worth discussing with a
 // doctor" patterns, condition guidance and activity plans are built but switched off until a clinician
 // has reviewed them, so they are not advertised here. Add them back when the switch is turned on.)
@@ -39,8 +37,8 @@ const POINTS = [
     body: "Habits, medicine doses and appointments in a single to-do list, ticked off in a tap, with reminders at the times you choose.",
   },
   {
-    title: "Everything you track, in one place",
-    body: "Cycle, meals and water, movement, sleep, mood and stress, with simple views of how the week went.",
+    title: "Your family and your coach, on your terms",
+    body: "Keep records for a parent or a teenager, or let a relative or your coach see the parts you choose. Stop it whenever you like.",
   },
   {
     title: "Quick to log, kind when you don't",
@@ -63,7 +61,7 @@ const TRUST = [
   },
   {
     title: "Shared only if you choose",
-    body: "A wellness coach sees a limited summary, and only when you give access. Your health profile and medicines are never part of it.",
+    body: "A relative sees your records only if you allow it, and a coach only the parts of their speciality. You can stop either at any time.",
   },
   {
     title: "Honest about what it is",
@@ -115,7 +113,7 @@ function Nav() {
             to="/register"
             className="rounded-full bg-[var(--w360-text)] text-[var(--w360-bg)] text-sm font-medium px-4 py-2 transition-transform hover:scale-[1.03]"
           >
-            Get started
+            Create account
           </Link>
         </div>
       </nav>
@@ -219,7 +217,7 @@ export default function LandingPage() {
                 See how your sleep, food, mood and cycle fit together.
               </h1>
               <p className="text-lg text-[var(--w360-text-muted)] mt-7 max-w-xl mx-auto lg:mx-0">
-                Log your cycle, meals, movement, sleep and mood in a few taps. Everything stays private to you.
+                Log your cycle, meals, movement, sleep and mood in a few taps. It stays private unless you choose to share it.
               </p>
               <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-6 gap-y-3 mt-9">
                 <Link to="/register" className={cn(buttonClasses({ size: "lg" }), SOFT_SHADOW)}>Create your account</Link>
@@ -259,7 +257,7 @@ export default function LandingPage() {
         <section id="every-age" data-scene="park" className="px-4 py-20">
           <AnimatedContent className="max-w-5xl mx-auto grid lg:grid-cols-2 gap-12 items-center rounded-[2.5rem] bg-[var(--w360-bg-warm)] border border-[var(--w360-border)] px-6 sm:px-12 py-14" {...REVEAL} stagger={0.15}>
             <div>
-              <h2 className={H2}>Made for every stage, from 18 to 100.</h2>
+              <h2 className={H2}>Made for every stage of life.</h2>
               <p className="text-[var(--w360-text-muted)] mt-4 max-w-md">
                 Senior Mode turns Women360 into a handful of large, clearly labelled essentials that you choose yourself. It's a different way of using the app, not just a bigger font.
               </p>
@@ -310,7 +308,7 @@ export default function LandingPage() {
           </AnimatedContent>
         </section>
 
-        {/* Get started */}
+        {/* Closing call to action */}
         <section className="px-4 py-24 text-center">
           <AnimatedContent {...REVEAL} className="max-w-xl mx-auto">
             <h2 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight">Start with today.</h2>
