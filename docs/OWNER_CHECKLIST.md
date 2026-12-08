@@ -37,7 +37,7 @@ Note: mail from a Gmail address can land in spam. That is a Gmail limit; the las
 ### 3. Keep the API awake and get alerted (10 minutes) · Completed (owner, 2026-11-18)
 The free API sleeps after about 15 minutes and takes 20+ seconds to wake. A monitor fixes that, alerts you when the site breaks, keeps the free database from idling, and is what makes closed-app reminders arrive on time.
 1. Create a free account at **uptimerobot.com**.
-2. Add monitor: type **HTTP(s)**, URL `https://women360-api.onrender.com/health`, interval **5 minutes**, alert contact `admin.women360@gmail.com`.
+2. Add monitor: type **HTTP(s)**, URL `https://women360-api-9x37.onrender.com/health`, interval **5 minutes**, alert contact `admin.women360@gmail.com`.
 3. Optional second monitor for `https://women-360.vercel.app`.
 4. **Check:** the monitor turns green, and `/health` shows `{"status":"healthy"}`. (A newer `/livez` also exists for "is the process up"; `/health` is the one to monitor.)
 

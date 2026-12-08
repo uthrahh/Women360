@@ -6,7 +6,7 @@ mood, habits, goals, medicines and appointments in a few taps, and the app turns
 part of it is built around consent: each person decides who sees what.
 
 - Website: https://women-360.vercel.app
-- API: https://women360-api.onrender.com (health check at `/health`)
+- API: https://women360-api-9x37.onrender.com (health check at `/health`)
 
 Read [`CLAUDE.md`](./CLAUDE.md) before changing anything: it is the quality bar for this repository and records the reasoning and the traps
 behind every feature. The owner's launch checklists are mapped in [`docs/LAUNCH_STANDARD.md`](./docs/LAUNCH_STANDARD.md).

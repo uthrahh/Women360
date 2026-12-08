@@ -11,7 +11,7 @@ check that it worked.
 | Where | What | Address |
 | --- | --- | --- |
 | Vercel | the website | https://women-360.vercel.app |
-| Render (free web service) | the API | https://women360-api.onrender.com |
+| Render (free web service) | the API | https://women360-api-9x37.onrender.com |
 | Supabase (free) | the database | its dashboard |
 | GitHub | code, tests, nightly backup, Android build | github.com/uthrahh/Women360 |
 
@@ -43,7 +43,7 @@ A monitor that calls `/health` every 5 minutes fixes that, tells you when the si
 going idle. It is also what makes closed-app reminders arrive on time (section 4).
 
 1. Create a free account at uptimerobot.com (or any monitor that can check every 5 minutes).
-2. Add a monitor: type **HTTP(s)**, URL `https://women360-api.onrender.com/health`, interval **5 minutes**,
+2. Add a monitor: type **HTTP(s)**, URL `https://women360-api-9x37.onrender.com/health`, interval **5 minutes**,
    alert contact `admin.women360@gmail.com`.
 3. Optionally add a second monitor for `https://women-360.vercel.app`.
 

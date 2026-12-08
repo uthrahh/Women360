@@ -57,8 +57,8 @@ them into chat with me; they only need to go into Render's dashboard.
 4. Click **Apply**/**Deploy**. Render will `npm install`, build, run
    `prisma migrate deploy` against Supabase (creating all the tables), and
    start the server. Watch the deploy log for errors.
-5. Once live, Render shows a URL like `https://women360-api.onrender.com`.
-   Confirm it's up: visit `https://women360-api.onrender.com/health` — you
+5. Once live, Render shows a URL like `https://women360-api-9x37.onrender.com`.
+   Confirm it's up: visit `https://women360-api-9x37.onrender.com/health` — you
    should see `{"ok":true,"data":{"status":"healthy"}}`.
 
 **Free-tier note:** Render's free web services spin down after 15 minutes of
@@ -73,7 +73,7 @@ slow.
 2. **Root Directory**: leave as the repo root (the frontend lives there, not
    in `server/`).
 3. Under **Environment Variables**, add:
-   - `VITE_API_BASE_URL` = `https://women360-api.onrender.com/api/v1`
+   - `VITE_API_BASE_URL` = `https://women360-api-9x37.onrender.com/api/v1`
      (your actual Render URL from step 3, with `/api/v1` appended)
 4. Click **Deploy**. Vercel builds with `npm run build` and serves `dist/`;
    the committed `vercel.json` makes client-side routes like `/app/dashboard`
@@ -132,7 +132,7 @@ locked, by design. Optionally set `ADMIN_IP_ALLOWLIST` to a comma-separated
 list of IP addresses to restrict `/admin` further (everyone else gets a 404).
 
 **Content-Security-Policy.** `vercel.json` pins `connect-src` to
-`https://women360-api.onrender.com`. If you ever move the API to a different
+`https://women360-api-9x37.onrender.com`. If you ever move the API to a different
 host, update that value there too, or the deployed app (and the phone app,
 which loads it) will block every request to the new host.
 
