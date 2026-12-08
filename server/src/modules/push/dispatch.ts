@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
-import { habitsService } from "@/modules/habits/habits.service";
+import { present } from "@/modules/habits/habits.service";
 import { inWindow, localClock, parseReminder, parseTimeOfDay } from "./schedule";
 import type { PushPayload, Sender } from "./sender";
 
@@ -40,29 +40,16 @@ export async function runReminderTick(now: Date, send: Sender): Promise<TickResu
   });
   const byUser = new Map<string, typeof subscriptions>();
   for (const s of subscriptions) byUser.set(s.userId, [...(byUser.get(s.userId) ?? []), s]);
+  // Her most recently used device decides which clock "7:00 AM" is read on.
+  const clocks = new Map([...byUser].map(([userId, devices]) => [userId, localClock(now, devices[0].timezone)]));
+  result.people = byUser.size;
 
-  // One read of every reminder time, so only the people with something inside this minute's window get the full (per-person) check.
-  // Without it the tick made several round trips for every subscribed person every minute, and outgrew the minute as people joined.
-  const userIds = [...byUser.keys()];
-  const [habitTimes, doseTimes] = await Promise.all([
-    prisma.habit.findMany({ where: { userId: { in: userIds }, archivedAt: null, reminder: { not: null } }, select: { userId: true, reminder: true } }),
-    prisma.medication.findMany({ where: { userId: { in: userIds }, NOT: { times: { isEmpty: true } } }, select: { userId: true, times: true } }),
-  ]);
-  const times = new Map<string, number[]>();
-  const add = (userId: string, at: number | null) => {
-    if (at !== null) times.set(userId, [...(times.get(userId) ?? []), at]);
-  };
-  for (const h of habitTimes) add(h.userId, parseReminder(h.reminder));
-  for (const m of doseTimes) for (const t of m.times) add(m.userId, parseTimeOfDay(t));
-
-  for (const [userId, devices] of byUser) {
-    result.people += 1;
-    // Her most recently used device decides which clock "7:00 AM" is read on.
-    const clock = localClock(now, devices[0].timezone);
-    if (!(times.get(userId) ?? []).some((at) => inWindow(clock.minutes, at))) continue;
-    const due = await dueFor(userId, clock, now);
-    for (const item of due) {
-      const claimed = await claim(userId, item, clock.day);
+  const due = await dueNow(clocks, now);
+  for (const [userId, items] of due) {
+    const devices = byUser.get(userId)!;
+    const day = clocks.get(userId)!.day;
+    for (const item of items) {
+      const claimed = await claim(userId, item, day);
       if (!claimed) continue;
       let delivered = false;
       for (const device of devices) {
@@ -76,55 +63,93 @@ export async function runReminderTick(now: Date, send: Sender): Promise<TickResu
         }
       }
       // Nothing got through (a push service hiccup): give the claim back so the next tick can try again.
-      if (!delivered) await unclaim(userId, item, clock.day);
+      if (!delivered) await unclaim(userId, item, day);
     }
   }
   return result;
 }
 
-async function dueFor(userId: string, clock: { day: string; minutes: number }, now: Date): Promise<Due[]> {
-  const due: Due[] = [];
+/**
+ * What is due right now for everyone subscribed, in a fixed handful of queries however many people there are: every reminder time, then
+ * what was already sent today, then (only for what is left) the habits' recent logs and the medicines' recent doses. A popular time such as
+ * 7:00 AM used to cost several queries per person on every tick of its window.
+ */
+async function dueNow(clocks: Map<string, { day: string; minutes: number }>, now: Date): Promise<Map<string, Due[]>> {
+  const userIds = [...clocks.keys()];
+  const due = new Map<string, Due[]>();
+  if (userIds.length === 0) return due;
+  const add = (userId: string, item: Due) => due.set(userId, [...(due.get(userId) ?? []), item]);
 
-  const habits = await habitsService.list(userId, clock.day);
-  for (const habit of habits) {
-    const at = parseReminder(habit.reminder);
-    if (at === null || !inWindow(clock.minutes, at)) continue;
-    if (habit.doneToday) continue;
-    if (habit.daysPerWeek < 7 && habit.thisWeek >= habit.daysPerWeek) continue;
-    due.push({
-      kind: "habit",
-      refId: habit.id,
-      slot: String(at),
-      payload: {
-        title: "Women360",
-        body: "A habit on your list is due. Tap to open.",
-        url: habit.activityCode ? "/app/activity" : "/app/habits",
-        tag: `habit-${habit.id}`,
-      },
+  const [habitTimes, medicines] = await Promise.all([
+    prisma.habit.findMany({ where: { userId: { in: userIds }, archivedAt: null, reminder: { not: null } }, select: { id: true, userId: true, reminder: true } }),
+    prisma.medication.findMany({ where: { userId: { in: userIds }, NOT: { times: { isEmpty: true } } }, select: { id: true, userId: true, times: true } }),
+  ]);
+  const habitsInWindow = habitTimes.flatMap((h) => {
+    const at = parseReminder(h.reminder);
+    return at !== null && inWindow(clocks.get(h.userId)!.minutes, at) ? [{ ...h, at }] : [];
+  });
+  const dosesInWindow = medicines.flatMap((m) =>
+    m.times.flatMap((time) => {
+      const at = parseTimeOfDay(time);
+      return at !== null && inWindow(clocks.get(m.userId)!.minutes, at) ? [{ medicationId: m.id, userId: m.userId, time, at }] : [];
+    })
+  );
+  if (habitsInWindow.length === 0 && dosesInWindow.length === 0) return due;
+
+  // Already sent today: nothing more to work out for those.
+  const people = [...new Set([...habitsInWindow, ...dosesInWindow].map((x) => x.userId))];
+  const days = [...new Set(people.map((u) => clocks.get(u)!.day))];
+  const sent = await prisma.pushSent.findMany({ where: { userId: { in: people }, day: { in: days } }, select: { userId: true, kind: true, refId: true, day: true, slot: true } });
+  const sentKeys = new Set(sent.map((x) => `${x.userId}|${x.kind}|${x.refId}|${x.day}|${x.slot}`));
+  const notSent = (userId: string, kind: Due["kind"], refId: string, slot: string) => !sentKeys.has(`${userId}|${kind}|${refId}|${clocks.get(userId)!.day}|${slot}`);
+  const habitsLeft = habitsInWindow.filter((h) => notSent(h.userId, "habit", h.id, String(h.at)));
+  const dosesLeft = dosesInWindow.filter((d) => notSent(d.userId, "medication", d.medicationId, d.time));
+
+  if (habitsLeft.length) {
+    // A week and a day of logs is enough for "done today" and "this week's count", the only two things a reminder needs.
+    const since = new Date(now.getTime() - 9 * 86_400_000);
+    const habits = await prisma.habit.findMany({
+      where: { id: { in: habitsLeft.map((h) => h.id) } },
+      include: { logs: { where: { date: { gte: since } }, orderBy: { date: "desc" } } },
     });
+    const slotOf = new Map(habitsLeft.map((h) => [h.id, h.at]));
+    for (const row of habits) {
+      const habit = present(row, clocks.get(row.userId)!.day);
+      if (habit.doneToday) continue;
+      if (habit.daysPerWeek < 7 && habit.thisWeek >= habit.daysPerWeek) continue;
+      add(row.userId, {
+        kind: "habit",
+        refId: row.id,
+        slot: String(slotOf.get(row.id)),
+        payload: {
+          title: "Women360",
+          body: "A habit on your list is due. Tap to open.",
+          url: row.activityCode ? "/app/activity" : "/app/habits",
+          tag: `habit-${row.id}`,
+        },
+      });
+    }
   }
 
-  const medicines = await prisma.medication.findMany({ where: { userId, NOT: { times: { isEmpty: true } } } });
-  for (const medicine of medicines) {
-    for (const time of medicine.times) {
-      const at = parseTimeOfDay(time);
-      if (at === null || !inWindow(clock.minutes, at)) continue;
-      // The moment this dose was due, as a real instant, to see whether she has recorded something since.
-      const doseDue = new Date(now.getTime() - (clock.minutes - at) * 60_000);
-      const recorded = await prisma.medicationLog.findFirst({
-        where: { medicationId: medicine.id, recordedAt: { gte: new Date(doseDue.getTime() - DOSE_LOOKBACK_MINUTES * 60_000) } },
-        select: { id: true },
-      });
-      if (recorded) continue;
-      due.push({
+  if (dosesLeft.length) {
+    // The moment each dose was due, as a real instant, to see whether she has recorded something since.
+    const dueAt = (d: (typeof dosesLeft)[number]) => now.getTime() - (clocks.get(d.userId)!.minutes - d.at) * 60_000 - DOSE_LOOKBACK_MINUTES * 60_000;
+    const earliest = Math.min(...dosesLeft.map(dueAt));
+    const logs = await prisma.medicationLog.findMany({
+      where: { medicationId: { in: [...new Set(dosesLeft.map((d) => d.medicationId))] }, recordedAt: { gte: new Date(earliest) } },
+      select: { medicationId: true, recordedAt: true },
+    });
+    for (const d of dosesLeft) {
+      if (logs.some((l) => l.medicationId === d.medicationId && l.recordedAt.getTime() >= dueAt(d))) continue;
+      add(d.userId, {
         kind: "medication",
-        refId: medicine.id,
-        slot: time,
+        refId: d.medicationId,
+        slot: d.time,
         payload: {
           title: "Women360",
           body: "A dose is due. Tap to record it.",
           url: "/app/health",
-          tag: `medication-${medicine.id}-${time}`,
+          tag: `medication-${d.medicationId}-${d.time}`,
         },
       });
     }

@@ -34,9 +34,9 @@ export const usersService = {
         nutrientTargets: true,
         activityTargets: true,
         // Guided programmes she joined: her answers, her plan and every task report, plan version and coach review.
-        familyAccessGiven: { select: { viewerId: true, status: true, level: true, createdAt: true } },
-        familyAccessReceived: { select: { ownerId: true, status: true, level: true, createdAt: true } },
-        managedProfiles: { select: { id: true, name: true, relation: true, dateOfBirth: true, createdAt: true } },
+        familyAccessGiven: { select: { viewerId: true, inviteEmail: true, status: true, level: true, createdAt: true } },
+        familyAccessReceived: { select: { ownerId: true, inviteEmail: true, status: true, level: true, createdAt: true } },
+        managedProfiles: { select: { id: true, name: true, relation: true, dateOfBirth: true, gender: true, createdAt: true } },
         advisorDismissals: { select: { key: true, createdAt: true } },
         // What her coaches recorded: her details, assessment, measurements and every consultation, including their notes.
         clientProfile: true,
@@ -78,7 +78,8 @@ export const usersService = {
     return {
       exportedAt: new Date().toISOString(),
       format: "women360-export-v1",
-      account: publicUser(u),
+      // A family profile also has the gender it was set up with (a person's own account never asks it).
+      account: { ...publicUser(u), gender: u.gender },
       healthProfile: u.healthProfile,
       emergencyContact: u.emergencyContact,
       reproductiveHealth: u.reproductiveHealth,

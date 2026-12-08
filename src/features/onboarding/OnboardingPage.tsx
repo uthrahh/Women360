@@ -4,7 +4,8 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { DateWheel } from "@/components/ui/DateWheel";
-import { WheelPicker, type WheelItem } from "@/components/ui/WheelPicker";
+import { WheelPicker } from "@/components/ui/WheelPicker";
+import { ALLERGY_OPTIONS, CYCLE_LENGTHS, LIFE_STAGE, MEDICATION_OPTIONS, PERIOD_LENGTHS, type LifeStageValue } from "@/lib/profileOptions";
 import { Banner } from "@/components/ui/Banner";
 import { oldEnough, plausibleBirthDate, rememberDeclined } from "@/lib/ageGate";
 import { localDateISO } from "@/services/mappers";
@@ -20,59 +21,6 @@ import clsx from "clsx";
 import { useFeatures } from "@/context/FeaturesContext";
 
 const STEP_COUNT = 4;
-
-// Wheels for the two cycle numbers. "Not sure" first, so leaving it alone stays unanswered.
-const range = (from: number, to: number, unit: string): WheelItem<string>[] => [
-  { value: "", label: "Not sure" },
-  ...Array.from({ length: to - from + 1 }, (_, i) => ({ value: String(from + i), label: `${from + i} ${unit}` })),
-];
-const CYCLE_LENGTHS = range(15, 90, "days");
-const PERIOD_LENGTHS = range(1, 15, "days");
-
-// What she picks for "where are you in your reproductive life?", as the stored life stage.
-type LifeStageValue = "REPRODUCTIVE" | "PERIMENOPAUSE" | "MENOPAUSE" | "POSTMENOPAUSE";
-const LIFE_STAGE: Record<string, LifeStageValue> = {
-  "Regular cycles": "REPRODUCTIVE",
-  "Perimenopause": "PERIMENOPAUSE",
-  "Menopause": "MENOPAUSE",
-  "Postmenopause": "POSTMENOPAUSE",
-};
-
-const ALLERGY_OPTIONS = [
-  "Penicillin",
-  "Sulfa drugs",
-  "Aspirin or NSAIDs",
-  "Latex",
-  "Peanuts",
-  "Tree nuts",
-  "Shellfish",
-  "Eggs",
-  "Milk or dairy",
-  "Gluten or wheat",
-  "Soy",
-  "Pollen or hay fever",
-  "Dust mites",
-  "Pet dander",
-  "Insect stings",
-];
-
-// Categories rather than brand names: easy to recognise, and enough to flag
-// things worth knowing about. Doses and reminders are set up later, under
-// Health → My medicines.
-const MEDICATION_OPTIONS = [
-  "Hormonal contraception",
-  "Hormone replacement therapy",
-  "Thyroid medication",
-  "Blood pressure medication",
-  "Cholesterol medication",
-  "Diabetes medication",
-  "Antidepressant or anxiety medication",
-  "Pain relief (e.g. paracetamol, ibuprofen)",
-  "Antihistamines",
-  "Asthma inhaler",
-  "Blood thinners",
-  "Iron, folate or vitamin supplements",
-];
 
 export default function OnboardingPage() {
   usePageTitle("Set up your profile");

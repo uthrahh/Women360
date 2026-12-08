@@ -170,7 +170,8 @@ export default function PrivacyPage() {
             account, password, data download, contraception or pregnancy record, health profile, messages, programme or AI chat. Each time
             someone opens your records, and every change they make, is recorded in an audit log (which screen was changed, never what was
             written). You can also keep a profile for a family member who doesn't use the app: a teenager from 13 (only if you are their parent
-            or legal guardian, which you confirm, and we record when) or an adult relative. Only you can see a profile you keep; it can never
+            or legal guardian, which you confirm, and we record when) or an adult relative. It holds what you tell us about them: their name, date of
+            birth and gender, their periods if you track them, their allergies and medicines, and what you log for them. Only you can see a profile you keep; it can never
             sign in; you can download or delete it from the Family screen; and it is deleted with your account.
           </p>
           <p>

@@ -14,19 +14,34 @@ import { isValidIsoDay } from "@/lib/streak";
 const isoDay = z.string().refine(isValidIsoDay, "Use a date in YYYY-MM-DD format.");
 const id = z.object({ id: z.string().min(1).max(40) });
 const level = z.enum(["MONITOR", "MODIFY"]);
+// The same details a person's own account is set up with (sign-up and onboarding), apart from an address and a password: a profile never signs in.
+const gender = z.enum(["Woman", "Man", "Non-binary", "Prefer not to say"]);
+const lifeStage = z.enum(["REPRODUCTIVE", "PERIMENOPAUSE", "MENOPAUSE", "POSTMENOPAUSE"]).nullable();
+const items = z.array(z.string().trim().min(1).max(80)).max(30);
+const details = {
+  lifeStage: lifeStage.optional(),
+  averageCycleLength: z.number().int().min(15).max(90).nullable().optional(),
+  averagePeriodLength: z.number().int().min(1).max(15).nullable().optional(),
+  allergies: items.optional(),
+  currentMedications: items.optional(),
+};
 const profileBody = z.object({
   name: z.string().trim().min(1).max(80),
   dateOfBirth: isoDay,
+  gender,
   relation: z.string().trim().max(40).nullable().optional().transform((v) => v || null),
   cycleTracking: z.boolean(),
   guardianConfirmed: z.boolean().optional(),
+  ...details,
 });
 const profileUpdate = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   dateOfBirth: isoDay.optional(),
+  gender: gender.optional(),
   relation: z.string().trim().max(40).nullable().optional().transform((v) => (v === undefined ? undefined : v || null)),
   cycleTracking: z.boolean().optional(),
   guardianConfirmed: z.boolean().optional(),
+  ...details,
 });
 const emailBody = z.object({ email: z.string().trim().email().max(200) });
 

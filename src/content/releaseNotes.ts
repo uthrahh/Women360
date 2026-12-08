@@ -21,6 +21,12 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    date: "2026-12-08",
+    headline: "Family profiles ask what your own account does",
+    details:
+      "When you add a family profile you now give their gender, and the same details your own account was set up with: their periods if you track them, and any allergies and medicines. Periods aren't asked for a man's profile. You can change any of it later with Edit on the Family screen.",
+  },
+  {
     date: "2026-12-07",
     headline: "Lock Women360 with a PIN on this device",
     details:

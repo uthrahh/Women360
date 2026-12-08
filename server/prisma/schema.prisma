@@ -95,6 +95,8 @@ model User {
   managedProfiles    User[]            @relation("ManagedProfiles")
   // How the manager describes them ("Daughter", "Mother"); shown to the manager only.
   relation           String?
+  // Asked for a family profile (who may be anyone: "Woman", "Man", "Non-binary", "Prefer not to say"). A woman's own account doesn't ask it.
+  gender             String?
   // For a profile of someone under 18: when the manager confirmed they are that person's parent or legal guardian.
   guardianConsentAt  DateTime?
   // Game mode: off unless she turns it on. Points, levels and badges are worked out from her logs; nothing is stored but

@@ -24,17 +24,55 @@ describe("family profiles kept by an account", () => {
   });
 
   it("refuses under 13, and under 18 without the guardian confirmation", async () => {
-    const tooYoung = await request(app).post("/api/v1/family/profiles").set(as(me.token)).send({ name: "Little", dateOfBirth: yearsAgo(10), cycleTracking: false });
+    const tooYoung = await request(app).post("/api/v1/family/profiles").set(as(me.token)).send({ name: "Little", dateOfBirth: yearsAgo(10), gender: "Woman", cycleTracking: false });
     expect(tooYoung.status).toBe(400);
-    const noConsent = await request(app).post("/api/v1/family/profiles").set(as(me.token)).send({ name: "Anu", dateOfBirth: yearsAgo(15), cycleTracking: true });
+    const noConsent = await request(app).post("/api/v1/family/profiles").set(as(me.token)).send({ name: "Anu", dateOfBirth: yearsAgo(15), gender: "Woman", cycleTracking: true });
     expect(noConsent.status).toBe(400);
-    const ok = await request(app).post("/api/v1/family/profiles").set(as(me.token)).send({ name: "Anu", dateOfBirth: yearsAgo(15), cycleTracking: true, relation: "Daughter", guardianConfirmed: true });
+    const ok = await request(app).post("/api/v1/family/profiles").set(as(me.token)).send({ name: "Anu", dateOfBirth: yearsAgo(15), gender: "Woman", cycleTracking: true, relation: "Daughter", guardianConfirmed: true });
     expect(ok.status).toBe(201);
     teen = ok.body.data.id;
     const row = await prisma.user.findUniqueOrThrow({ where: { id: teen } });
     expect(row.managedById).toBe(me.id);
     expect(row.guardianConsentAt).not.toBeNull();
     expect(row.email.endsWith(".invalid")).toBe(true);
+  });
+
+  it("asks what her own account is set up with: gender, life stage, cycle and period length, allergies and medicines", async () => {
+    const noGender = await request(app).post("/api/v1/family/profiles").set(as(me.token)).send({ name: "Amma", dateOfBirth: yearsAgo(52), cycleTracking: true });
+    expect(noGender.status).toBe(422);
+    const res = await request(app).post("/api/v1/family/profiles").set(as(me.token)).send({
+      name: "Amma", dateOfBirth: yearsAgo(52), gender: "Woman", relation: "Mother", cycleTracking: true, lifeStage: "PERIMENOPAUSE",
+      averageCycleLength: 34, averagePeriodLength: 6, allergies: ["Penicillin", "Penicillin"], currentMedications: ["Thyroid medication"],
+    });
+    expect(res.status).toBe(201);
+    const row = await prisma.user.findUniqueOrThrow({ where: { id: res.body.data.id }, include: { healthProfile: true, cycleProfile: true } });
+    expect(row).toMatchObject({ gender: "Woman", lifeStage: "PERIMENOPAUSE", cycleTracking: true });
+    expect(row.healthProfile).toMatchObject({ allergies: ["Penicillin"], currentMedications: ["Thyroid medication"] });
+    expect(row.cycleProfile).toMatchObject({ averageCycleLength: 34, averagePeriodLength: 6 });
+    const listed = (await request(app).get("/api/v1/family").set(as(me.token))).body.data.managed.find((m: { id: string }) => m.id === row.id);
+    expect(listed).toMatchObject({ gender: "Woman", lifeStage: "PERIMENOPAUSE", averageCycleLength: 34, allergies: ["Penicillin"] });
+    // Editing keeps what wasn't sent, and an empty list is an answer ("none").
+    await request(app).patch(`/api/v1/family/profiles/${row.id}`).set(as(me.token)).send({ allergies: [] });
+    const after = await prisma.healthProfile.findUniqueOrThrow({ where: { userId: row.id } });
+    expect(after).toMatchObject({ allergies: [], currentMedications: ["Thyroid medication"] });
+    const exp = await request(app).get(`/api/v1/family/profiles/${row.id}/export`).set(as(me.token));
+    expect(exp.body.data.account.gender).toBe("Woman");
+    await request(app).delete(`/api/v1/family/profiles/${row.id}`).set(as(me.token));
+  });
+
+  it("a man's profile never has the cycle tracker, whatever is sent", async () => {
+    const res = await request(app).post("/api/v1/family/profiles").set(as(me.token)).send({
+      name: "Appa", dateOfBirth: yearsAgo(60), gender: "Man", cycleTracking: true, lifeStage: "MENOPAUSE", averageCycleLength: 28,
+    });
+    expect(res.status).toBe(201);
+    const row = await prisma.user.findUniqueOrThrow({ where: { id: res.body.data.id }, include: { cycleProfile: true } });
+    expect(row).toMatchObject({ gender: "Man", cycleTracking: false, lifeStage: null, cycleProfile: null });
+    // Changing a woman's profile to a man's turns it off too.
+    await request(app).patch(`/api/v1/family/profiles/${row.id}`).set(as(me.token)).send({ gender: "Woman", cycleTracking: true });
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: row.id } })).cycleTracking).toBe(true);
+    await request(app).patch(`/api/v1/family/profiles/${row.id}`).set(as(me.token)).send({ gender: "Man" });
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: row.id } })).cycleTracking).toBe(false);
+    await request(app).delete(`/api/v1/family/profiles/${row.id}`).set(as(me.token));
   });
 
   it("a profile can't sign in", async () => {

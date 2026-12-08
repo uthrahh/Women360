@@ -24,7 +24,8 @@ function isDone(habit: Pick<Habit, "target">, log: Pick<HabitLog, "amount">): bo
   return habit.target == null || (log.amount ?? 0) >= habit.target;
 }
 
-function present(habit: Habit & { logs: HabitLog[] }, today: string) {
+/** A habit as the app shows it on a given day: done today, this week's count, streak and the last seven days. */
+export function present(habit: Habit & { logs: HabitLog[] }, today: string) {
   const { logs, ...rest } = habit;
   const doneDays = logs.filter((l) => isDone(habit, l)).map((l) => toIsoDay(l.date));
   const doneSet = new Set(doneDays);

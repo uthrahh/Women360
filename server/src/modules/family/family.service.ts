@@ -31,6 +31,41 @@ function checkBirthDate(dateOfBirth: string, guardianConfirmed: boolean | undefi
   return { date: d, minor: age < ADULT };
 }
 
+export type Gender = "Woman" | "Man" | "Non-binary" | "Prefer not to say";
+type LifeStageValue = "REPRODUCTIVE" | "PERIMENOPAUSE" | "MENOPAUSE" | "POSTMENOPAUSE";
+export interface ProfileDetails {
+  gender?: Gender;
+  lifeStage?: LifeStageValue | null;
+  averageCycleLength?: number | null;
+  averagePeriodLength?: number | null;
+  allergies?: string[];
+  currentMedications?: string[];
+}
+
+/** The cycle tracker is for women: a man's profile never has it, whatever was sent. */
+const tracksCycle = (gender: string | null | undefined, asked: boolean) => gender !== "Man" && asked;
+
+/** Saves a profile's health and cycle details next to the profile, the same tables her own onboarding fills. Only what was answered is written. */
+async function saveDetails(profileId: string, d: ProfileDetails, cycle: boolean) {
+  const clean = (list: string[] | undefined) => (list === undefined ? undefined : [...new Set(list.map((v) => v.trim()).filter(Boolean))]);
+  const allergies = clean(d.allergies);
+  const currentMedications = clean(d.currentMedications);
+  if (allergies !== undefined || currentMedications !== undefined) {
+    await prisma.healthProfile.upsert({
+      where: { userId: profileId },
+      create: { userId: profileId, allergies: allergies ?? [], currentMedications: currentMedications ?? [] },
+      update: { ...(allergies !== undefined ? { allergies } : {}), ...(currentMedications !== undefined ? { currentMedications } : {}) },
+    });
+  }
+  if (cycle && (d.averageCycleLength || d.averagePeriodLength)) {
+    const lengths = {
+      ...(d.averageCycleLength ? { averageCycleLength: d.averageCycleLength } : {}),
+      ...(d.averagePeriodLength ? { averagePeriodLength: d.averagePeriodLength } : {}),
+    };
+    await prisma.cycleProfile.upsert({ where: { userId: profileId }, create: { userId: profileId, ...lengths }, update: lengths });
+  }
+}
+
 async function managedBy(managerId: string, profileId: string) {
   const p = await prisma.user.findFirst({ where: { id: profileId, managedById: managerId, deletedAt: null } });
   if (!p) throw new NotFoundError("We couldn't find that family profile.");
@@ -82,13 +117,24 @@ export const familyService = {
       prisma.user.findMany({
         where: { managedById: userId, deletedAt: null },
         orderBy: { createdAt: "asc" },
-        select: { id: true, name: true, relation: true, dateOfBirth: true, cycleTracking: true, avatarInitials: true },
+        select: {
+          id: true, name: true, relation: true, dateOfBirth: true, gender: true, lifeStage: true, cycleTracking: true, avatarInitials: true,
+          healthProfile: { select: { allergies: true, currentMedications: true } },
+          cycleProfile: { select: { averageCycleLength: true, averagePeriodLength: true } },
+        },
       }),
       prisma.familyAccess.findMany({ where: { viewerId: userId }, include: { owner: { select: { id: true, name: true, email: true, cycleTracking: true, avatarInitials: true } } }, orderBy: { createdAt: "asc" } }),
       prisma.familyAccess.findMany({ where: { ownerId: userId }, include: { viewer: { select: { id: true, name: true, email: true, avatarInitials: true } } }, orderBy: { createdAt: "asc" } }),
     ]);
     return {
-      managed: managed.map((m) => ({ ...m, dateOfBirth: m.dateOfBirth ? m.dateOfBirth.toISOString().slice(0, 10) : null })),
+      managed: managed.map(({ healthProfile, cycleProfile, ...m }) => ({
+        ...m,
+        dateOfBirth: m.dateOfBirth ? m.dateOfBirth.toISOString().slice(0, 10) : null,
+        allergies: healthProfile?.allergies ?? null,
+        currentMedications: healthProfile?.currentMedications ?? null,
+        averageCycleLength: cycleProfile?.averageCycleLength ?? null,
+        averagePeriodLength: cycleProfile?.averagePeriodLength ?? null,
+      })),
       sharedWithMe: received.filter((r) => r.status === "ACTIVE" && r.owner).map((r) => ({ accessId: r.id, level: r.level, person: r.owner! })),
       // Someone offered me their records: they chose to tell me, so their name is shown. I accept or decline.
       invitesToMe: received.filter((r) => r.status === "INVITED" && r.owner).map((r) => ({ accessId: r.id, level: r.level, person: { name: r.owner!.name, email: r.owner!.email } })),
@@ -109,8 +155,12 @@ export const familyService = {
     return { id: s.id, name: s.name, access: found.access, cycleTracking: s.cycleTracking, minor: s.dateOfBirth ? ageOn(s.dateOfBirth.toISOString().slice(0, 10), todayUtc()) < ADULT : false };
   },
 
-  async createProfile(managerId: string, input: { name: string; dateOfBirth: string; relation?: string | null; cycleTracking: boolean; guardianConfirmed?: boolean }) {
+  async createProfile(
+    managerId: string,
+    input: { name: string; dateOfBirth: string; gender: Gender; relation?: string | null; cycleTracking: boolean; guardianConfirmed?: boolean } & ProfileDetails
+  ) {
     const { date, minor } = checkBirthDate(input.dateOfBirth, input.guardianConfirmed);
+    const cycle = tracksCycle(input.gender, input.cycleTracking);
     const count = await prisma.user.count({ where: { managedById: managerId, deletedAt: null } });
     if (count >= 10) throw new ConflictError("You can keep up to 10 family profiles.");
     const p = await prisma.user.create({
@@ -120,7 +170,9 @@ export const familyService = {
         name: input.name,
         dateOfBirth: date,
         relation: input.relation ?? null,
-        cycleTracking: input.cycleTracking,
+        gender: input.gender,
+        lifeStage: cycle ? input.lifeStage ?? null : null,
+        cycleTracking: cycle,
         avatarInitials: initials(input.name),
         onboarded: true,
         managedById: managerId,
@@ -128,21 +180,32 @@ export const familyService = {
       },
       select: { id: true, name: true },
     });
+    await saveDetails(p.id, input, cycle);
     await recordAudit({ actorId: managerId, actorRole: "WOMAN", action: "family.profile_created", targetType: "User", targetId: p.id, metadata: { minor } });
     return p;
   },
 
-  async updateProfile(managerId: string, id: string, input: { name?: string; dateOfBirth?: string; relation?: string | null; cycleTracking?: boolean; guardianConfirmed?: boolean }) {
+  async updateProfile(
+    managerId: string,
+    id: string,
+    input: { name?: string; dateOfBirth?: string; relation?: string | null; cycleTracking?: boolean; guardianConfirmed?: boolean } & ProfileDetails
+  ) {
     const p = await managedBy(managerId, id);
     const data: Record<string, unknown> = {};
+    const gender = input.gender ?? p.gender;
+    const cycle = tracksCycle(gender, input.cycleTracking ?? p.cycleTracking);
     if (input.name !== undefined) Object.assign(data, { name: input.name, avatarInitials: initials(input.name) });
     if (input.relation !== undefined) data.relation = input.relation;
-    if (input.cycleTracking !== undefined) data.cycleTracking = input.cycleTracking;
+    if (input.gender !== undefined) data.gender = input.gender;
+    if (input.cycleTracking !== undefined || input.gender !== undefined) data.cycleTracking = cycle;
+    if (input.lifeStage !== undefined) data.lifeStage = cycle ? input.lifeStage : null;
+    else if (!cycle) data.lifeStage = null;
     if (input.dateOfBirth !== undefined) {
       const { date, minor } = checkBirthDate(input.dateOfBirth, input.guardianConfirmed ?? Boolean(p.guardianConsentAt));
       Object.assign(data, { dateOfBirth: date, guardianConsentAt: minor ? p.guardianConsentAt ?? new Date() : null });
     }
     await prisma.user.update({ where: { id }, data });
+    await saveDetails(id, input, cycle);
     return { ok: true };
   },
 

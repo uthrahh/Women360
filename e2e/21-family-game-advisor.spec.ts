@@ -26,7 +26,7 @@ test.describe("family", () => {
     const teenBirth = `${new Date().getFullYear() - 15}-03-01`;
     const made = await request.post(`${API}/family/profiles`, {
       headers: { Authorization: `Bearer ${me.token}` },
-      data: { name: "Anu Tester", dateOfBirth: teenBirth, relation: "Daughter", cycleTracking: false, guardianConfirmed: true },
+      data: { name: "Anu Tester", dateOfBirth: teenBirth, gender: "Woman", relation: "Daughter", cycleTracking: false, guardianConfirmed: true },
     });
     expect(made.status()).toBe(201);
     const anuId = (await made.json()).data.id as string;
@@ -62,6 +62,29 @@ test.describe("family", () => {
     await expect(page.getByRole("heading", { name: "This screen is for your own account" })).toBeVisible();
     await page.getByRole("button", { name: "Back to my records" }).first().click();
     await expect(page.getByText("Anu Tester's records", { exact: true })).toHaveCount(0);
+  });
+
+  test("the profile form asks what an account is set up with, and periods only for anyone but a man", async ({ page }) => {
+    await page.goto("/app/family");
+    await waitForApp(page);
+    await page.getByRole("button", { name: "Add a family profile" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add a family profile" });
+    await dialog.getByLabel("Name", { exact: true }).fill("Ravi Tester");
+    await expect(dialog.getByRole("group", { name: "Gender" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Health" })).toBeVisible();
+    await expect(dialog.getByText("Any known allergies?")).toBeVisible();
+    // No gender yet: nothing about periods is asked.
+    await expect(dialog.getByRole("group", { name: "Track their periods" })).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Man", exact: true }).click();
+    await expect(dialog.getByRole("group", { name: "Track their periods" })).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Woman", exact: true }).click();
+    await dialog.getByRole("group", { name: "Track their periods" }).getByRole("button", { name: "Yes" }).click();
+    await expect(dialog.getByText("Where are they in their reproductive life?")).toBeVisible();
+    await expect(dialog.getByRole("spinbutton", { name: "Typical cycle" })).toBeVisible();
+    // A date of birth is still required before anything is saved.
+    await dialog.getByRole("button", { name: "Add profile" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("Choose their date of birth.");
+    await expectNoHorizontalScroll(page);
   });
 
   test("a relative who shares view only: she can look but not change anything", async ({ page, request }) => {

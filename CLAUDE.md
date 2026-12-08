@@ -518,7 +518,10 @@ and workload reports. e2e: `e2e/20-programme.spec.ts` (staff accounts via `e2e/s
   allows only the tracking modules plus a read of `/auth/me`, refuses any write on MONITOR, audits every write (`family.record_changed`, route
   shape only) and every refusal (`security.family_access_denied`), then swaps `req.user.id` to the subject so every existing service just works.
   Never reachable while acting: account, password, export, reproductive record, health profile, coach sharing, family, programme, chat,
-  messages, notifications. Traps: keep the client `ACTING_PATHS` and the server `OPEN` list in step; switching person must clear the stale
+  messages, notifications. A profile is set up with what her own account is (owner, 2026-12-08), apart from an address and a password:
+  name, date of birth, **gender** (`User.gender`, asked only for profiles), life stage and cycle/period length, allergies and medicines (the same
+  `HealthProfile`/`CycleProfile` rows, questions shared with onboarding in `lib/profileOptions.ts`); a man's profile never tracks a cycle
+  (server-enforced). Traps: keep the client `ACTING_PATHS` and the server `OPEN` list in step; switching person must clear the stale
   cache (`setActing` does) and the shell remounts the page per person (`key`); demo accounts can't link or create profiles. `cycleTracking` on
   `User` hides the cycle screens (Settings > Features; per profile in Family); `navVisible()` takes it, the acting state and game mode, and every
   menu (sidebar, bottom bar, Senior tiles, command menu) goes through `useNavVisible`.

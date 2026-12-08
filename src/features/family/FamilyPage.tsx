@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { familyService } from "@/services/familyService";
-import type { FamilyLevel, FamilyOverview } from "@/types/family";
+import type { FamilyLevel, FamilyOverview, ProfileInput } from "@/types/family";
 import { LEVEL_LABEL } from "@/types/family";
 import { useFamily } from "@/context/FamilyContext";
 import { useApp } from "@/context/AppContext";
@@ -11,6 +11,10 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input } from "@/components/ui/Input";
 import { DateWheel } from "@/components/ui/DateWheel";
 import { SegmentedChoice } from "@/components/ui/SegmentedChoice";
+import { ChoiceRow } from "@/components/ui/ChoiceRow";
+import { WheelPicker } from "@/components/ui/WheelPicker";
+import { MultiSelect, NONE } from "@/components/ui/MultiSelect";
+import { ALLERGY_OPTIONS, CYCLE_LENGTHS, GENDERS, LIFE_STAGE, MEDICATION_OPTIONS, PERIOD_LENGTHS, type Gender, type LifeStageValue } from "@/lib/profileOptions";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { Hint } from "@/components/ui/Hint";
 import { useToast } from "@/components/ui/Toast";
@@ -36,8 +40,8 @@ export default function FamilyPage() {
   const [data, setData] = useState<FamilyOverview | null>(null);
   const [failed, setFailed] = useState(false);
   const [dialog, setDialog] = useState<"profile" | "share" | "ask" | null>(null);
-  const [editing, setEditing] = useState<FamilyOverview["managed"][number] | null>(null);
-  const [deleting, setDeleting] = useState<FamilyOverview["managed"][number] | null>(null);
+  const [editing, setEditing] = useState<Managed | null>(null);
+  const [deleting, setDeleting] = useState<Managed | null>(null);
   const { open } = useFamily();
   const { auth } = useApp();
   const nav = useTransitionNavigate();
@@ -243,26 +247,59 @@ export default function FamilyPage() {
   );
 }
 
-function ProfileDialog({ open, existing, onClose, onSaved }: { open: boolean; existing?: FamilyOverview["managed"][number]; onClose: () => void; onSaved: () => void }) {
+type Managed = FamilyOverview["managed"][number];
+const LIFE_STAGE_CHOICES = Object.entries(LIFE_STAGE).map(([label, value]) => ({ label, value }));
+// "None" is an answer; an empty list is unanswered (the server keeps what it had).
+const asPicked = (list: string[] | null | undefined) => (list == null ? [] : list.length === 0 ? [NONE] : list);
+const asSent = (picked: string[]) => (picked.length ? picked.filter((v) => v !== NONE) : undefined);
+
+/**
+ * A profile asks what her own account is set up with (sign-up and onboarding), apart from an address and a password, since a profile never
+ * signs in: name, date of birth, gender, periods (life stage, cycle and period length) and health (allergies, medicines). Periods are asked
+ * for anyone but a man; the server applies the same rule.
+ */
+function ProfileDialog({ open, existing, onClose, onSaved }: { open: boolean; existing?: Managed; onClose: () => void; onSaved: () => void }) {
   const [name, setName] = useState(existing?.name ?? "");
   const [relation, setRelation] = useState(existing?.relation ?? "");
   const [dob, setDob] = useState(existing?.dateOfBirth ?? "");
-  const [cycle, setCycle] = useState<"yes" | "no">(existing ? (existing.cycleTracking ? "yes" : "no") : "no");
+  const [gender, setGender] = useState<Gender | null>(existing?.gender ?? null);
+  const [cycle, setCycle] = useState<"yes" | "no" | null>(existing ? (existing.cycleTracking ? "yes" : "no") : null);
+  const [lifeStage, setLifeStage] = useState<LifeStageValue | null>(existing?.lifeStage ?? null);
+  const [cycleLength, setCycleLength] = useState(existing?.averageCycleLength ? String(existing.averageCycleLength) : "");
+  const [periodLength, setPeriodLength] = useState(existing?.averagePeriodLength ? String(existing.averagePeriodLength) : "");
+  const [allergies, setAllergies] = useState<string[]>(asPicked(existing?.allergies));
+  const [medications, setMedications] = useState<string[]>(asPicked(existing?.currentMedications));
   const [guardian, setGuardian] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const minor = dob !== "" && ageOf(dob) < 18;
+  const asksCycle = gender !== null && gender !== "Man";
+  const tracking = asksCycle && cycle === "yes";
 
   async function save() {
     setError("");
     if (!name.trim()) return setError("Enter their name.");
     if (!dob) return setError("Choose their date of birth.");
     if (ageOf(dob) < 13) return setError("Family profiles are for people aged 13 and over.");
+    if (!gender) return setError("Choose their gender.");
+    if (asksCycle && !cycle) return setError("Choose whether to track their periods.");
     if (minor && !guardian && !existing) return setError("Confirm that you are their parent or legal guardian.");
     setBusy(true);
     try {
-      const body = { name: name.trim(), relation: relation.trim() || null, dateOfBirth: dob, cycleTracking: cycle === "yes", guardianConfirmed: guardian || undefined };
+      const body: ProfileInput = {
+        name: name.trim(),
+        relation: relation.trim() || null,
+        dateOfBirth: dob,
+        gender,
+        cycleTracking: tracking,
+        guardianConfirmed: guardian || undefined,
+        lifeStage: tracking ? lifeStage : null,
+        averageCycleLength: tracking && cycleLength ? Number(cycleLength) : undefined,
+        averagePeriodLength: tracking && periodLength ? Number(periodLength) : undefined,
+        allergies: asSent(allergies),
+        currentMedications: asSent(medications),
+      };
       if (existing) await familyService.updateProfile(existing.id, body);
       else await familyService.createProfile(body);
       toast.show(existing ? "Saved" : `${name.trim()}'s profile is ready. Open their records to start logging.`);
@@ -276,19 +313,58 @@ function ProfileDialog({ open, existing, onClose, onSaved }: { open: boolean; ex
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={existing ? `Edit ${existing.name}` : "Add a family profile"} size="sm">
+    <Modal open={open} onClose={onClose} title={existing ? `Edit ${existing.name}` : "Add a family profile"}>
       <form
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-6"
         onSubmit={(e) => {
           e.preventDefault();
           void save();
         }}
       >
         {!existing && <p className="text-sm text-[var(--w360-text-muted)]">For someone who won't sign in themselves. You keep their records, and only you can see them.</p>}
-        <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off" />
-        <Input label="Who they are to you (optional)" placeholder="Daughter, Mother…" value={relation} onChange={(e) => setRelation(e.target.value)} maxLength={40} />
-        <DateWheel label="Date of birth" value={dob} onChange={setDob} yearsBack={110} />
-        <SegmentedChoice<"yes" | "no"> label="Track periods" options={[{ value: "yes", label: "Yes" }, { value: "no", label: "No" }]} value={cycle} onChange={setCycle} />
+        <section aria-labelledby="profile-about" className="flex flex-col gap-4">
+          <h3 id="profile-about" className="font-medium">About them</h3>
+          <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off" />
+          <Input label="Who they are to you (optional)" placeholder="Daughter, Mother…" value={relation} onChange={(e) => setRelation(e.target.value)} maxLength={40} />
+          <DateWheel label="Date of birth" value={dob} onChange={setDob} yearsBack={110} />
+          <ChoiceRow<Gender> label="Gender" optional={false} choices={GENDERS.map((g) => ({ value: g, label: g }))} value={gender} onChange={setGender} />
+        </section>
+
+        {asksCycle && (
+          <section aria-labelledby="profile-cycle" className="flex flex-col gap-4">
+            <h3 id="profile-cycle" className="font-medium">Periods</h3>
+            <ChoiceRow<"yes" | "no">
+              label="Track their periods"
+              optional={false}
+              choices={[{ value: "yes", label: "Yes" }, { value: "no", label: "No" }]}
+              value={cycle}
+              onChange={setCycle}
+            />
+            {tracking && (
+              <>
+                <ChoiceRow<LifeStageValue> label="Where are they in their reproductive life?" choices={LIFE_STAGE_CHOICES} value={lifeStage} onChange={setLifeStage} />
+                <div className="grid grid-cols-2 gap-3 items-start">
+                  <WheelPicker label="Typical cycle" items={CYCLE_LENGTHS} value={cycleLength} onChange={setCycleLength} />
+                  <WheelPicker label="Typical period" items={PERIOD_LENGTHS} value={periodLength} onChange={setPeriodLength} />
+                </div>
+              </>
+            )}
+          </section>
+        )}
+
+        <section aria-labelledby="profile-health" className="flex flex-col gap-4">
+          <h3 id="profile-health" className="font-medium">Health</h3>
+          <MultiSelect label="Any known allergies?" options={ALLERGY_OPTIONS} value={allergies} onChange={setAllergies} customPlaceholder="Another allergy" />
+          <MultiSelect
+            label="Current medications"
+            options={MEDICATION_OPTIONS}
+            value={medications}
+            onChange={setMedications}
+            customPlaceholder="Another medicine"
+            hint="Doses and reminders are set up later, under Health, with their records open."
+          />
+        </section>
+
         {minor && !existing && (
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" checked={guardian} onChange={(e) => setGuardian(e.target.checked)} className="mt-1" />
