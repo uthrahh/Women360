@@ -48,6 +48,6 @@ preview that looks like a company made it.
   the home screen only gains something by losing something. Left for a design decision.
 - **A public "how we handle health information" page.** The clinician switch, the "Draft: not yet reviewed" labels and the sources on
   every guideline already exist; a page describing them should wait until a clinician has actually reviewed something.
-- **Tamil and Hindi**, **offline-first logging**, and **sessions in httpOnly cookies** are each their own project (translation and
+- **Regional and international languages** (owner, 2026-12-10: held until launch), **offline-first logging**, and **sessions in httpOnly cookies** are each their own project (translation and
   review; a sync model; a change to how every request authenticates).
 - **The free-tier cold start** is a hosting cost decision; the wake-up ping and "Waking the service up" notice cover it until then.

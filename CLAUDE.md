@@ -505,7 +505,7 @@ enrolment only while assigned and the programme is running (a refused attempt is
 open after the last day, and the coach's final review completes it, after which her report sets her own before/after answers side by side ("not a
 medical result"). Progress is engagement only (done of due), never a health score. The menu entry appears only when a real programme is published or
 someone is in one (`/config` `programmes`, `navVisible()` in `config/navigation.ts`); demonstration accounts get a sample programme (`demoOnly`) from
-`seed:demo`. Not built from the spec, deliberately (see `docs/SUPER_HEALTH_SPEC_STATUS.md`): phone OTP, payments and tiers, WhatsApp, Tamil, family
+`seed:demo`. Not built from the spec, deliberately (see `docs/SUPER_HEALTH_SPEC_STATUS.md`): phone OTP, payments and tiers, WhatsApp, languages (owner, 2026-12-10: regional and international, not Tamil alone, held until launch), family
 participation in programmes, food library and meal plans, academy lessons linked to tasks, daily check-ins, AI summaries/copilot, advisor credentials
 and workload reports. e2e: `e2e/20-programme.spec.ts` (staff accounts via `e2e/staff.ts`, test database only).
 

@@ -165,5 +165,5 @@ email, the uptime monitor, backups, store listings) and how to do it is in [`doc
 - The Android app is built but not yet verified on a device, and there is no iPhone app (Apple Health needs a native iOS app).
 - Messages are read-only; there is no two-way messaging model yet.
 - With view-only family access the logging buttons still show; a change is refused with an explanation.
-- From the mentor's specification, phone sign-in, payments, WhatsApp, Tamil, meal plans and AI summaries are not built
+- From the mentor's specification, phone sign-in, payments, WhatsApp, other languages (held until launch), meal plans and AI summaries are not built
   (see [`docs/SUPER_HEALTH_SPEC_STATUS.md`](./docs/SUPER_HEALTH_SPEC_STATUS.md)).
