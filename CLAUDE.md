@@ -288,9 +288,8 @@ throwaway device account must keep an independent random password (the policy
 rejects one derived from its email), and Settings > Security is deliberately
 hidden for that account, since a password change or sign-in code would lock
 the person out of their own data. Not built: field-level coach data sharing
-(a product decision), cookie-consent UI (no cookies/trackers are set),
-upload scanning (there are no uploads), and the `react-router` v7 upgrade the
-audit flags (a deliberate separate project).
+(a product decision), cookie-consent UI (no cookies/trackers are set)
+and upload scanning (there are no uploads). (`react-router` is now on v7; see the hardening pass.)
 
 **React Bits components (latest pass):** the landing page (`AnimatedContent` scroll
 reveals; its floating pill nav and soft blobs are plain CSS (the paper-grain overlay was removed); `SpecularButton` is
@@ -394,8 +393,9 @@ free-tier server wakes before sign-in.
 
 **Hardening pass (latest):** the server's validation moved to zod 4 (the 3.x line has an
 advisory for oversized constrained arrays); the front end no longer lists zod at all (it was
-unused). `npm audit --omit=dev` is clean on the server; the front end reports two moderate
-react-router findings that only a v7 upgrade fixes (a separate project). Every response carries a
+unused). `npm audit --omit=dev` is clean on the server; the front end is clean too (2026-12-17:
+`react-router-dom` moved to v7, and `@capacitor/cli` moved to devDependencies at the same major as `@capacitor/core`,
+which removed the critical/high findings that were failing CI's `--audit-level=high` gate). Every response carries a
 server-generated `X-Request-Id`, which is also in the logs. `/health` is deliberately
 cross-origin so the landing and sign-in pages can wake the free-tier server. `/admin` and
 `/coach` are noindex like the rest of the app, `/terms` (a draft awaiting legal review) and a
