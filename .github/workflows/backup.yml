@@ -56,7 +56,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.secrets.outputs.ready == 'true'
         with:
-          node-version: 20
+          node-version: 22
       - name: Install the PostgreSQL 17 client tools
         if: steps.secrets.outputs.ready == 'true'
         run: |
