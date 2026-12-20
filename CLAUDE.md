@@ -114,8 +114,8 @@ for the two deliberate, named page-level exceptions this required.
 `server/` has its own ESLint/TypeScript/Vitest tooling and has been
 installed, linted, typechecked, built, and run end-to-end against a real
 local Postgres instance (see `server/README.md`'s Verification status
-section) — 21/21 tests pass, and the first Prisma migration is committed
-at `server/prisma/migrations/`. Root-level CI lives at
+section) — the suite has grown from the original 21 tests to 602 in 60 files (all passing,
+2026-12-14), and migrations are committed at `server/prisma/migrations/`. Root-level CI lives at
 `.github/workflows/ci.yml` and runs both packages' lint/typecheck/test/
 build (the server job against a Postgres service container).
 
@@ -324,7 +324,7 @@ or hosting — keep it that way: if behaviour changes, change the page, and the
 "Still to be confirmed" list is real open work (operator identity/contact,
 provider backup retention, terms). `public/` holds the favicon and
 `robots.txt`; `vercel.json` sends `X-Robots-Tag: noindex` for the app and
-account routes. No sitemap yet: it needs the production domain. New-entry forms
+account routes (the sitemap came later, see the hardening pass). New-entry forms
 (goal, sleep, meal, activity, measurement, medicine, appointment) open in
 `LogPopover` (a MorphingPopover that grows from its button); editing an existing
 entry stays in `Modal`, and both render the same form element. Traps: (1) the
@@ -666,9 +666,10 @@ follow-up due, an accepted habit with ticks and one waiting; Lakshmi has two wai
 - *Android.* `android/` builds a signed release (`keystore.properties` or `ANDROID_*` variables; key kept outside git), API 36, backups
   off, manual `android.yml` workflow. It loads the live website. Not yet verified on a device or emulator.
 
-- No `sitemap.xml` (needs the production domain), no terms of use page, no
-  Open Graph image or canonical URLs (same reason). Per-route titles exist for
-  the signed-in app and `/privacy`; the landing page uses the static title.
+- `public/sitemap.xml`, `/terms` (a draft awaiting legal review), the share image (`public/og.png`) and the
+  canonical link all use `women-360.vercel.app`; a custom domain would mean changing them together
+  (`docs/OPERATIONS.md`). Per-route titles exist for the signed-in app and `/privacy`; the landing page uses the
+  static title.
 - The PDF report's typography is Helvetica, not Fraunces/Inter — jsPDF's
   built-in fonts don't include custom web fonts without shipping and
   embedding font files, which was judged not worth the added complexity

@@ -50,7 +50,7 @@ jobs:
           node-version: 20
           cache: npm
           cache-dependency-path: server/package-lock.json
-      - run: npm install
+      - run: npm ci
       - run: npm run prisma:generate
       # Apply the committed migrations to an empty database, exactly as the
       # production deploy does (`prisma migrate deploy` in render.yaml) — the
@@ -77,7 +77,7 @@ jobs:
           node-version: 20
           cache: npm
           cache-dependency-path: package-lock.json
-      - run: npm install
+      - run: npm ci
       - name: Launch standard (secrets, placeholders, licences, required pages, row-level security)
         run: npm run check:compliance
       - name: Audit production dependencies
@@ -118,8 +118,8 @@ jobs:
           node-version: 20
           cache: npm
           cache-dependency-path: package-lock.json
-      - run: npm install
-      - run: npm install
+      - run: npm ci
+      - run: npm ci
         working-directory: server
       - run: npx prisma generate
         working-directory: server
